@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  font-family: 'Manrope', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+
+  /* LMS Color Tokens */
+  --color-primary: #0f3d30;
+  --color-secondary: #d5794b;
+  --color-background: #f6f2eb;
+  --color-text-primary: #1b1a17;
+  --color-text-secondary: #5b564f;
+  --color-border: rgba(27, 26, 23, 0.08);
+}
+
+body {
+  margin: 0;
+  background-color: #f6f2eb;
+  color: #1b1a17;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: rgba(15, 61, 48, 0.1);
+  color: #1b1a17;
+}
+
+/* Prose and rich text editor styling */
+.prose {
+  color: #1b1a17;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  font-family: 'Fraunces', Georgia, serif;
+  color: #1b1a17;
+}
+
+.prose p {
+  color: #1b1a17;
+}
+
+.prose a {
+  color: #0f3d30;
+  text-decoration: underline;
+}
+
+.prose a:hover {
+  color: #0d3329;
+}
+
+.question-editor .ProseMirror {
+  min-height: 200px;
+  outline: none;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: #0f172a;
+}
+
+.question-editor .ProseMirror > * + * {
+  margin-top: 0.75rem;
+}
+
+.question-editor .ProseMirror ul,
+.question-editor .ProseMirror ol {
+  padding-left: 1.25rem;
+}
+
+.question-editor .ProseMirror code {
+  background: #f1f5f9;
+  border-radius: 6px;
+  padding: 0.15rem 0.35rem;
+}
+
+.question-editor .ProseMirror pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+
+.question-editor .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.question-editor .ProseMirror table td,
+.question-editor .ProseMirror table th {
+  border: 1px solid #e2e8f0;
+  padding: 0.5rem;
+  text-align: left;
+}
+
+.question-editor .ProseMirror img {
+  max-width: 100%;
+  border-radius: 12px;
+}

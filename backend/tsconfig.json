@@ -1,0 +1,50 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "node",
+
+    "lib": ["ES2022"],
+
+    "rootDir": "./src",
+    "outDir": "./dist",
+
+    "strict": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    "sourceMap": true,
+    "declaration": true,
+    "declarationMap": true,
+
+    "baseUrl": "./src",
+
+    "paths": {
+      "@/*": ["./*"],
+      "@config": ["./config"],
+      "@config/*": ["./config/*"],
+      "@modules": ["./modules"],
+      "@modules/*": ["./modules/*"],
+      "@services": ["./services"],
+      "@services/*": ["./services/*"],
+      "@middleware": ["./middleware"],
+      "@middleware/*": ["./middleware/*"],
+      "@utils": ["./utils"],
+      "@utils/*": ["./utils/*"],
+      "@graphql": ["./graphql"],
+      "@graphql/*": ["./graphql/*"],
+      "@db": ["./db"],
+      "@db/models": ["./db/models"],
+      "@db/models/*": ["./db/models/*"],
+      "@db/*": ["./db/*"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
+}
