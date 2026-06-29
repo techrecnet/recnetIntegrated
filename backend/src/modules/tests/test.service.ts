@@ -1,6 +1,6 @@
-import { Test, type ITest, type ISection } from '../../db/models/testpad/Test';
-import { Question } from '../../db/models/testpad/Question';
-import { logger } from '../../utils/logger';
+import { Test, type ITest, type ISection } from '../../db/models/testpad/Test.js';
+import { Question } from '../../db/models/testpad/Question.js';
+import { logger } from '../../utils/logger.js';
 
 export interface SectionInput {
   title: string;

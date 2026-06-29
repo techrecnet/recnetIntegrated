@@ -91,6 +91,13 @@ export interface IStudentTestReport {
   questionStats: IQuestionAttemptStat[];
 }
 
+export interface IStudentAttemptReport extends IStudentTestReport {
+  attemptId: string;
+  status: string;
+  startedAt?: string;
+  submittedAt?: string;
+}
+
 export interface IStudentTestSummary {
   testId: string;
   testTitle: string;

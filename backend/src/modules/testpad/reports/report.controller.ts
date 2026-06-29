@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { Report, Attempt } from '../../../db/index';
-import { logger } from '../../../utils/logger';
+import { Report, Attempt } from '../../../db/index.js';
+import { logger } from '../../../utils/logger.js';
 
 export class ReportController {
   /**

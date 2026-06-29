@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import TestController from './test.controller';
-import { authMiddleware } from '../../auth/index';
+import TestController from './test.controller.js';
+import { authMiddleware } from '../../auth/index.js';
 
 const router = Router();
 

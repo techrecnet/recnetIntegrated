@@ -23,7 +23,7 @@ export function DashboardPage() {
 
   const loadBatches = async () => {
     try {
-      const response = await httpClient.get<{ success: boolean; data: Batch[] }>('/batches', { limit: 20 });
+      const response = await httpClient.get<{ success: boolean; data: Batch[] }>('/batches', { params: { limit: 20 } });
       setBatches(response.data?.data || []);
     } catch (err: any) {
       setError('Failed to load batches');

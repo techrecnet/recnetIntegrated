@@ -5,8 +5,9 @@ import { Loader } from "../../../components/ui/Loader";
 import { useToast } from "../../../components/ui/Toast";
 import { questionsService } from "../services/questions.service";
 import { QuestionForm } from "../components/QuestionForm";
-import type { IQuestion } from "../types";
+import type { IQuestion, ProgrammingLanguage, IEvaluator } from "../types";
 import type { QuestionFormValues } from "../validation";
+import type { TestCaseValue } from "../components/QuestionForm";
 
 export const QuestionEditorPage = () => {
   const { id } = useParams();
@@ -21,21 +22,30 @@ export const QuestionEditorPage = () => {
     setLoading(true);
     questionsService
       .getQuestionById(id)
-      .then((data) => setQuestion(data))
+      .then((data) => {
+        console.log("[QuestionEditorPage] getQuestionById payload:", data);
+        setQuestion(data);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 
-  const handleSave = async (data: QuestionFormValues & { correctAnswers: string[] }) => {
+  const handleSave = async (data: QuestionFormValues & { correctAnswers: string[]; testCases?: TestCaseValue[]; evaluators?: IEvaluator[] }) => {
     const payload = {
       ...data,
+      marks: data.marks ?? 1, // Ensure marks is always a number
       options: data.options || [],
       tags: (data.tags || []).filter(Boolean),
       keywords: (data.keywords || []).filter(Boolean),
-      correctAnswers: (data.correctAnswers || []).filter(Boolean)
-    };
+      correctAnswers: (data.correctAnswers || []).filter(Boolean),
+      supportedLanguages: (data.supportedLanguages || []).filter(Boolean) as ProgrammingLanguage[],
+      codeTemplates: data.codeTemplates || [],
+      webCodeTemplate: data.webCodeTemplate || { html: "", css: "", javascript: "" },
+      testCases: data.type === "coding" ? (data.testCases || []) : undefined,
+      evaluators: data.type === "web" ? (data.evaluators || []) : undefined
+    } as any;
     setSaveError("");
     try {
-      console.log("Saving question with payload:", payload);
+      console.log("[QuestionEditorPage] Saving question with payload:", payload);
       if (id) {
         await questionsService.updateQuestion(id, payload);
         addToast("Question updated successfully", "success");

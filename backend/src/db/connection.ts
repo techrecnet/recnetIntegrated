@@ -7,8 +7,14 @@ export async function connectDatabase(): Promise<void> {
     const dbType = appConfig.database.type;
 
     if (dbType === 'mongodb') {
-      await mongoose.connect(appConfig.database.mongodbUri);
-      logger.info('MongoDB connected successfully');
+      const mongoUri = appConfig.database.mongodbUri;
+      if (!mongoUri) {
+        throw new Error('MONGODB_URI is required for MongoDB connection in production');
+      }
+
+      await mongoose.connect(mongoUri);
+      const maskedMongoUri = mongoUri.replace(/\/\/([^:/]+):([^@]+)@/, '//$1:****@');
+      logger.info(`MongoDB connected successfully: ${maskedMongoUri}`);
     } else {
       throw new Error('PostgreSQL support not yet implemented');
     }

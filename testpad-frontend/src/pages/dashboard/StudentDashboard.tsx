@@ -78,9 +78,18 @@ export const StudentDashboard = () => {
 
   const trendData = useMemo(() => {
     if (!dashboard?.tests?.length) return [];
-    return [...dashboard.tests]
-      .filter((test) => test.submittedAt)
+    // Deduplicate by testId, keeping the latest attempt per test
+    const seen = new Map<string, typeof dashboard.tests[number]>();
+    for (const test of dashboard.tests) {
+      if (!test.submittedAt) continue;
+      const existing = seen.get(test.testId);
+      if (!existing || test.submittedAt > (existing.submittedAt || "")) {
+        seen.set(test.testId, test);
+      }
+    }
+    return [...seen.values()]
       .sort((a, b) => (a.submittedAt || "").localeCompare(b.submittedAt || ""))
+      .slice(-10)
       .map((test) => ({
         name: test.testTitle.length > 12 ? `${test.testTitle.slice(0, 12)}…` : test.testTitle,
         score: Number(test.percentage.toFixed(2))
@@ -105,7 +114,15 @@ export const StudentDashboard = () => {
 
   const recentTests = useMemo(() => {
     if (!dashboard?.tests?.length) return [];
-    return [...dashboard.tests]
+    // Deduplicate by testId, keeping the latest attempt per test
+    const seen = new Map<string, typeof dashboard.tests[number]>();
+    for (const test of dashboard.tests) {
+      const existing = seen.get(test.testId);
+      if (!existing || (test.submittedAt || "") > (existing.submittedAt || "")) {
+        seen.set(test.testId, test);
+      }
+    }
+    return [...seen.values()]
       .sort((a, b) => (b.submittedAt || "").localeCompare(a.submittedAt || ""))
       .slice(0, 5);
   }, [dashboard]);
@@ -128,11 +145,11 @@ export const StudentDashboard = () => {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Card title="Total attempts">
-          <div className="text-2xl font-bold text-text-primary">{dashboard.totalAttempts}</div>
-          <div className="mt-1 text-xs text-text-secondary">
-            Submitted: {dashboard.submittedAttempts}
+        <Card title="Total tests attempted">
+          <div className="text-2xl font-bold text-text-primary">
+            {new Set(dashboard.tests.map((t) => t.testId)).size}
           </div>
+          <div className="mt-1 text-xs text-text-secondary">Unique tests</div>
         </Card>
         <Card title="Average score">
           <div className="text-2xl font-bold text-text-primary">{dashboard.averageScore}</div>

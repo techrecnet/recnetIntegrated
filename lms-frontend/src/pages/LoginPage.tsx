@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authService } from '@/services/auth.service';
+import { apiConfig } from '@/config/api.config';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -17,16 +18,40 @@ export function LoginPage() {
     setLoading(true);
     setError(null);
 
+    console.log('[LoginPage] Submit started', {
+      email: formData.email,
+      apiBaseUrl: apiConfig.baseUrl,
+      hasPassword: Boolean(formData.password)
+    });
+
     try {
       const response = await authService.login(formData);
+      console.log('[LoginPage] Login response received', {
+        success: response.success,
+        message: response.message,
+        hasAccessToken: Boolean(response.data?.accessToken),
+        userRole: response.data?.user?.role
+      });
+
       if (response.success) {
+        console.log('[LoginPage] Login successful, redirecting to dashboard');
         navigate('/dashboard');
       } else {
+        console.warn('[LoginPage] Login failed with API response', {
+          message: response.message
+        });
         setError(response.message || 'Login failed');
       }
     } catch (err: any) {
+      console.error('[LoginPage] Login request threw an error', {
+        message: err?.message,
+        error: err,
+        response: err?.response?.data,
+        status: err?.response?.status
+      });
       setError(err.message || 'An error occurred');
     } finally {
+      console.log('[LoginPage] Submit finished');
       setLoading(false);
     }
   };

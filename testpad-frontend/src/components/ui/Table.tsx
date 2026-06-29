@@ -12,7 +12,7 @@ export const Table = ({ headers, rows }: TableProps) => {
         <thead className="bg-background-light text-xs uppercase text-text-secondary">
           <tr>
             {headers.map((header) => (
-              <th key={header} className="px-4 py-3 font-bold text-text-primary">
+              <th key={header} className="px-4 py-3 font-bold text-text-primary whitespace-normal break-words">
                 {header}
               </th>
             ))}
@@ -27,7 +27,7 @@ export const Table = ({ headers, rows }: TableProps) => {
               }`}
             >
               {row.map((cell, cellIndex) => (
-                <td key={`cell-${rowIndex}-${cellIndex}`} className="px-4 py-3">
+                <td key={`cell-${rowIndex}-${cellIndex}`} className="px-4 py-3 whitespace-normal break-words">
                   {cell}
                 </td>
               ))}

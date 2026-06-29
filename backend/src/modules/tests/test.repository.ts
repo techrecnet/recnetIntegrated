@@ -1,5 +1,5 @@
-import { Test, type ITest } from '../../db/models/testpad/Test';
-import { logger } from '../../utils/logger';
+import { Test, type ITest } from '../../db/models/testpad/Test.js';
+import { logger } from '../../utils/logger.js';
 import crypto from 'crypto';
 
 export class TestRepository {

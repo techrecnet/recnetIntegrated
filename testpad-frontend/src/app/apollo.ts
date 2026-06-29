@@ -1,12 +1,11 @@
 import { ApolloClient, InMemoryCache, HttpLink, ApolloLink, fromPromise } from "@apollo/client";
 import { onError } from "@apollo/client/link/error";
-import { appConfig } from "../config/app.config";
 import { apiConfig } from "../config/api.config";
 import { clearAuth, setCredentials, store, type UserRole } from "./store";
 import { authService } from "../services/auth.service";
 
 const httpLink = new HttpLink({
-  uri: appConfig.graphqlUrl,
+  uri: apiConfig.graphqlUrl,
   credentials: 'include' // Enable cookies for session-based auth
 });
 

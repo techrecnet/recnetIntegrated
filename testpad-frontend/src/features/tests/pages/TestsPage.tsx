@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Button } from "../../../components/ui/Button";
 import { Loader } from "../../../components/ui/Loader";
 import { useToast } from "../../../components/ui/Toast";
 import { useAppDispatch, useAppSelector } from "../../../app/hooks";
@@ -29,6 +30,13 @@ export const TestsPage = () => {
   const { tests, isLoading } = useAppSelector((state) => state.tests);
   const baseUrl = typeof window !== "undefined" ? window.location.origin : appConfig.apiUrl;
   const { addToast } = useToast();
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const filteredTests = useMemo(() => {
+    const normalized = searchTerm.trim().toLowerCase();
+    if (!normalized) return tests;
+    return tests.filter((test) => (test.title || "").toLowerCase().includes(normalized));
+  }, [searchTerm, tests]);
 
   const handleCopy = async (url: string) => {
     try {
@@ -57,24 +65,33 @@ export const TestsPage = () => {
           <h1 className="text-xl font-bold font-heading text-text-primary">Tests</h1>
           <p className="text-sm text-text-secondary">Manage upcoming and published tests.</p>
         </div>
-        <button
-          type="button"
+        <Button
           onClick={() => navigate("/admin/tests/new")}
           aria-label="Create test"
           title="Create test"
-          className="inline-flex items-center gap-2 rounded-full border border-primary bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white hover:text-primary"
         >
-          <span aria-hidden="true">➕</span>
-          <span>Create</span>
-        </button>
+          + New Test
+        </Button>
       </div>
 
       {isLoading ? (
         <Loader />
       ) : (
         <div className="rounded-lg bg-white p-6 shadow-sm border border-border-light">
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search by title"
+              className="w-full max-w-sm rounded-lg border border-border-light bg-white px-3 py-2 text-sm text-text-primary outline-none transition focus:border-primary"
+            />
+          </div>
+
           {tests.length === 0 ? (
             <div className="text-sm text-text-secondary">No tests created yet.</div>
+          ) : filteredTests.length === 0 ? (
+            <div className="text-sm text-text-secondary">No tests found for this title.</div>
           ) : (
             <div className="overflow-hidden rounded-lg border border-border-light">
               <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
@@ -89,7 +106,7 @@ export const TestsPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {tests.map((test) => (
+                  {filteredTests.map((test) => (
                     <tr key={test.id} className="border-t border-border-light">
                       <td className="px-4 py-3">
                         <button

@@ -1,5 +1,5 @@
-import { Report, type IReport } from '../../db/models/testpad/Report';
-import { logger } from '../../utils/logger';
+import { Report, type IReport } from '../../db/models/testpad/Report.js';
+import { logger } from '../../utils/logger.js';
 
 export class ReportRepository {
   async create(reportData: Partial<IReport>): Promise<IReport> {

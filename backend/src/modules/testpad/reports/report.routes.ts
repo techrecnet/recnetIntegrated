@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import ReportController from './report.controller';
+import ReportController from './report.controller.js';
 
 const router = Router();
 

@@ -47,7 +47,7 @@ export const ExamSectionScreen = ({
         {sections.map((section) => {
           const isOpen = openSection === section.id;
           return (
-            <div key={section.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div key={section.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm ">
               <button
                 type="button"
                 onClick={() => setOpenSection(isOpen ? null : section.id)}
@@ -61,18 +61,16 @@ export const ExamSectionScreen = ({
               </button>
               {isOpen ? (
                 <div className="border-t border-slate-100 px-6 py-4">
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="flex flex-col gap-2">
                     {section.questions.map((question, index) => (
                       <button
                         key={question.id}
                         type="button"
                         onClick={() => onSelectQuestion(question.id)}
-                        className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 transition hover:border-slate-300 hover:bg-white"
+                        className="flex w-16 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-white"
+                        title={`Question ${index + 1} - ${questionStatusLabel(question.id, answers, submittedQuestions)}`}
                       >
-                        <span>Question {index + 1}</span>
-                        <span className="text-xs text-slate-500">
-                          {questionStatusLabel(question.id, answers, submittedQuestions)}
-                        </span>
+                        {index + 1}
                       </button>
                     ))}
                   </div>

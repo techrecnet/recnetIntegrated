@@ -1,4 +1,4 @@
-import  jwt from 'jsonwebtoken';
+﻿import  jwt from 'jsonwebtoken';
 import { Types } from 'mongoose';
 import { User, Mentor } from '../../db/index.js';
 import { appConfig } from '../../config/app.config.js';
@@ -49,8 +49,10 @@ class AuthService {
     role?: 'user' | 'admin';
     instituteId?: string;
   }): Promise<RegisterResponse> {
+    const normalizedEmail = data.email.trim().toLowerCase();
+
     // Check if user already exists
-    const existingUser = await User.findOne({ email: data.email });
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       throw new Error('Email already registered');
     }
@@ -59,7 +61,7 @@ class AuthService {
     const user = new User({
       firstName: data.firstName,
       lastName: data.lastName,
-      email: data.email,
+      email: normalizedEmail,
       password: data.password,
       role: data.role || 'user',
       instituteId: data.instituteId,
@@ -84,12 +86,14 @@ class AuthService {
    * Login user (student, mentor, or admin)
    */
   static async login(email: string, password: string): Promise<LoginResponse> {
+    const normalizedEmail = email.trim().toLowerCase();
+
     // Check User collection first
-    let user: any = await User.findOne({ email }).select('+password');
+    let user: any = await User.findOne({ email: normalizedEmail }).select('+password');
 
     if (!user) {
       // Check Mentor collection
-      user = await Mentor.findOne({ email }).select('+password');
+      user = await Mentor.findOne({ email: normalizedEmail }).select('+password');
 
       if (!user) {
         throw new Error('User not found');
@@ -139,8 +143,10 @@ class AuthService {
     password: string;
     phone?: string;
   }): Promise<MentorRegisterResponse> {
+    const normalizedEmail = data.email.trim().toLowerCase();
+
     // Check if mentor already exists
-    const existingMentor = await Mentor.findOne({ email: data.email });
+    const existingMentor = await Mentor.findOne({ email: normalizedEmail });
     if (existingMentor) {
       throw new Error('Email already registered');
     }
@@ -148,7 +154,7 @@ class AuthService {
     // Create new mentor (password will be hashed by pre-save middleware)
     const mentor = new Mentor({
       name: data.name,
-      email: data.email,
+      email: normalizedEmail,
       password: data.password,
       phone: data.phone,
       isActive: true
@@ -264,7 +270,7 @@ class AuthService {
       const newAccessToken = this.generateAccessToken({
         id: decoded.id,
         email: decoded.email,
-        role: user.role || 'user'
+        role: ('role' in user ? user.role : null) || 'user'
       });
 
       return { accessToken: newAccessToken };

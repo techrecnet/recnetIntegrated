@@ -12,7 +12,8 @@ interface TestBasicInfoStepProps {
   errors: FieldErrors<ITestDraft>;
   batches: BatchOption[];
   onGenerateLink: () => Promise<void>;
-  lockTitleAndStart?: boolean;
+  lockTitle?: boolean;
+  lockStartDate?: boolean;
   lockShortLink?: boolean;
 }
 
@@ -23,7 +24,8 @@ export const TestBasicInfoStep = ({
   errors,
   batches,
   onGenerateLink,
-  lockTitleAndStart = false,
+  lockTitle = false,
+  lockStartDate = false,
   lockShortLink = false
 }: TestBasicInfoStepProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
@@ -52,10 +54,15 @@ export const TestBasicInfoStep = ({
     }
   }, [setValue, visibilityType]);
 
+  const openDateTimePicker = (input: HTMLInputElement) => {
+    const pickerInput = input as HTMLInputElement & { showPicker?: () => void };
+    pickerInput.showPicker?.();
+  };
+
   return (
     <div className="rounded-xl bg-white p-6 shadow-md space-y-5">
       <h3 className="text-sm font-semibold text-slate-700">Basic Info</h3>
-      <Input label="Title" {...register("title")} error={errors.title?.message as string} disabled={lockTitleAndStart} />
+      <Input label="Title" {...register("title")} error={errors.title?.message as string} disabled={lockTitle} />
       <label className="block space-y-2 text-sm">
         <span className="text-xs font-semibold text-slate-600">Description</span>
         <textarea
@@ -72,13 +79,17 @@ export const TestBasicInfoStep = ({
           type="datetime-local"
           {...register("startDateTime")}
           error={errors.startDateTime?.message as string}
-          disabled={lockTitleAndStart}
+          disabled={lockStartDate}
+          onFocus={(event) => openDateTimePicker(event.currentTarget)}
+          onClick={(event) => openDateTimePicker(event.currentTarget)}
         />
         <Input
           label="End Date & Time"
           type="datetime-local"
           {...register("endDateTime")}
           error={errors.endDateTime?.message as string}
+          onFocus={(event) => openDateTimePicker(event.currentTarget)}
+          onClick={(event) => openDateTimePicker(event.currentTarget)}
         />
       </div>
 

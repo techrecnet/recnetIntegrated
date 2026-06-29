@@ -19,7 +19,35 @@ export interface IQuestionStatistics {
   successRate: number;
 }
 
-export type QuestionType = "mcq" | "single_word" | "file_upload";
+export type QuestionType = "mcq" | "single_word" | "file_upload" | "coding" | "web";
+
+export type ProgrammingLanguage = "c" | "cpp" | "java" | "csharp" | "javascript" | "python" | "sql";
+
+export interface ICodeTemplate {
+  language: ProgrammingLanguage;
+  headCode: string;
+  bodyCode: string;
+  tailCode: string;
+}
+
+export interface IWebCodeTemplate {
+  html: string;
+  css: string;
+  javascript: string;
+}
+
+export interface IEvaluator {
+  description: string;
+  evaluatorCode: string;
+  marks: number;
+}
+
+export interface ITestCase {
+  input: string;
+  expectedOutput: string;
+  marks: number;
+  isHidden: boolean;
+}
 
 export interface IQuestion {
   id: string;
@@ -39,6 +67,15 @@ export interface IQuestion {
   isPublic: boolean;
   version: number;
   statistics?: IQuestionStatistics;
+  supportedLanguages?: ProgrammingLanguage[];
+  codeTemplates?: ICodeTemplate[];
+  webCodeTemplate?: IWebCodeTemplate;
+  evaluators?: IEvaluator[];
+  testCases?: ITestCase[];
+  solution?: {
+    code: string;
+    explanation: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +94,7 @@ export interface IQuestionFilters {
   searchTerm?: string;
   course?: string;
   difficulty?: QuestionDifficulty | "";
+  type?: QuestionType | "";
   marks?: number | "";
   isPublic?: boolean | "";
   createdByMe?: boolean;
@@ -76,4 +114,13 @@ export interface IQuestionFormData {
   keywords?: string[];
   isPublic: boolean;
   imageUrl?: string;
+  supportedLanguages: ProgrammingLanguage[];
+  codeTemplates: ICodeTemplate[];
+  webCodeTemplate?: IWebCodeTemplate;
+  evaluators?: IEvaluator[];
+  testCases?: ITestCase[];
+  solution?: {
+    code: string;
+    explanation: string;
+  };
 }

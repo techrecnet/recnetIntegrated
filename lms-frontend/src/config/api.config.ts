@@ -5,7 +5,7 @@
  * Supports cross-domain session sharing via httpOnly cookies on .recnet.in domain
  */
 
-const isDevelopment = process.env.NODE_ENV === 'development';
+const isDevelopment = import.meta.env.DEV;
 
 export const apiConfig = {
   // API Base URL (REST endpoints)

@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { Course } from '../../../db/index';
-import { logger } from '../../../utils/logger';
+import { Course } from '../../../db/index.js';
+import { logger } from '../../../utils/logger.js';
 
 export class CourseController {
   /**

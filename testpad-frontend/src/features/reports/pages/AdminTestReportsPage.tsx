@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Bar,
@@ -38,8 +38,10 @@ const formatDuration = (seconds: number) => {
   return `${minutes}m ${remainder}s`;
 };
 
+const normalizeStatus = (status: string) => status.toLowerCase().replace(/_/g, "-");
+
 const getStatusBadge = (status: string) => {
-  switch (status) {
+  switch (normalizeStatus(status)) {
     case "submitted":
       return "bg-emerald-50 text-emerald-700 border-emerald-200";
     case "abandoned":
@@ -141,6 +143,20 @@ export const AdminTestReportsPage = () => {
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Context menu state
+  const [openMenuStudentId, setOpenMenuStudentId] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Re-Attempt confirmation modal
+  const [reattemptTarget, setReattemptTarget] = useState<ITestAttemptSummary | null>(null);
+  const [isGrantingReattempt, setIsGrantingReattempt] = useState(false);
+
+  // Extra Time modal
+  const [extraTimeTarget, setExtraTimeTarget] = useState<ITestAttemptSummary | null>(null);
+  const [extraTimeMinutes, setExtraTimeMinutes] = useState("");
+  const [isGrantingExtraTime, setIsGrantingExtraTime] = useState(false);
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [scoreMin, setScoreMin] = useState("");
@@ -149,6 +165,16 @@ export const AdminTestReportsPage = () => {
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpenMenuStudentId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -190,13 +216,36 @@ export const AdminTestReportsPage = () => {
       toDate.setHours(23, 59, 59, 999);
     }
 
-    return attempts
+    const attemptsByStudent = new Map<string, ITestAttemptSummary[]>();
+    attempts.forEach((attempt) => {
+      const key = attempt.studentId || "unknown";
+      const existing = attemptsByStudent.get(key) || [];
+      existing.push(attempt);
+      attemptsByStudent.set(key, existing);
+    });
+
+    const bestPerStudent = Array.from(attemptsByStudent.values())
+      .map((studentAttempts) => {
+        const submittedAttempts = studentAttempts.filter((attempt) => normalizeStatus(attempt.status) === "submitted");
+        const pool = submittedAttempts.length ? submittedAttempts : studentAttempts;
+
+        return [...pool].sort((a, b) => {
+          if (b.scoreObtained !== a.scoreObtained) return b.scoreObtained - a.scoreObtained;
+          if (b.percentage !== a.percentage) return b.percentage - a.percentage;
+          const dateA = new Date(a.submittedAt || a.startedAt || 0).getTime();
+          const dateB = new Date(b.submittedAt || b.startedAt || 0).getTime();
+          return dateB - dateA;
+        })[0];
+      })
+      .filter(Boolean) as ITestAttemptSummary[];
+
+    return bestPerStudent
       .filter((attempt) => {
         if (normalizedSearch) {
           const haystack = `${attempt.studentName} ${attempt.studentEmail} ${attempt.studentId}`.toLowerCase();
           if (!haystack.includes(normalizedSearch)) return false;
         }
-        if (status !== "all" && attempt.status !== status) return false;
+        if (status !== "all" && normalizeStatus(attempt.status) !== status) return false;
         if (minScore !== null && attempt.percentage < minScore) return false;
         if (maxScore !== null && attempt.percentage > maxScore) return false;
 
@@ -233,7 +282,8 @@ export const AdminTestReportsPage = () => {
   const statusCounts = useMemo(() => {
     return attempts.reduce(
       (acc, attempt) => {
-        acc[attempt.status] = (acc[attempt.status] || 0) + 1;
+        const key = normalizeStatus(attempt.status);
+        acc[key] = (acc[key] || 0) + 1;
         return acc;
       },
       {} as Record<string, number>
@@ -257,7 +307,7 @@ export const AdminTestReportsPage = () => {
     });
 
     attempts
-      .filter((attempt) => attempt.status === "submitted")
+      .filter((attempt) => normalizeStatus(attempt.status) === "submitted")
       .forEach((attempt) => {
         const percentage = Math.max(0, Math.min(100, attempt.percentage));
         const index = Math.min(Math.floor(percentage / 20), buckets.length - 1);
@@ -300,22 +350,33 @@ export const AdminTestReportsPage = () => {
     `${attempt.scoreObtained}/${attempt.totalMarks}`,
     `${attempt.percentage.toFixed(2)}%`,
     formatDuration(attempt.timeTakenSeconds),
-    <div key={`${attempt.attemptId}-action`} className="flex flex-wrap gap-2">
-      <span
-        className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${getStatusBadge(
-          attempt.status
-        )}`}
+    <span
+      key={`${attempt.attemptId}-status`}
+      className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${getStatusBadge(
+        attempt.status
+      )}`}
+    >
+      {normalizeStatus(attempt.status)}
+    </span>,
+    <div key={`${attempt.attemptId}-action`}>
+      <button
+        type="button"
+        aria-label="Actions"
+        title="Actions"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-light bg-background-light text-text-secondary transition-colors hover:bg-background hover:text-text-primary"
+        onClick={(e) => {
+          if (openMenuStudentId === attempt.studentId) {
+            setOpenMenuStudentId(null);
+            setMenuPosition(null);
+          } else {
+            const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+            setMenuPosition({ top: rect.bottom + window.scrollY + 4, left: rect.right + window.scrollX - 176 });
+            setOpenMenuStudentId(attempt.studentId);
+          }
+        }}
       >
-        {attempt.status}
-      </span>
-      <Button
-        variant="secondary"
-        onClick={() =>
-          navigate(`/admin/tests/${testId}/reports/student/${attempt.studentId}`)
-        }
-      >
-        View details
-      </Button>
+        ⋯
+      </button>
     </div>
   ]);
 
@@ -332,6 +393,7 @@ export const AdminTestReportsPage = () => {
   }
 
   return (
+    <>
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -535,7 +597,8 @@ export const AdminTestReportsPage = () => {
                 "Score",
                 "Percentage",
                 "Time Taken",
-                "View Details"
+                "Status",
+                "Action"
               ]}
               rows={studentRows}
             />
@@ -576,5 +639,138 @@ export const AdminTestReportsPage = () => {
         </div>
       </Card>
     </div>
+
+    {/* Floating context menu */}
+    {openMenuStudentId && menuPosition && (() => {
+      const attempt = paginatedAttempts.find((a) => a.studentId === openMenuStudentId);
+      if (!attempt) return null;
+      return (
+        <div
+          ref={menuRef}
+          className="fixed z-50 w-44 rounded-xl border border-border-light bg-white shadow-lg"
+          style={{ top: menuPosition.top, left: menuPosition.left }}
+        >
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-text-primary hover:bg-background-light rounded-t-xl"
+            onClick={() => {
+              setOpenMenuStudentId(null);
+              navigate(`/admin/tests/${testId}/reports/student/${attempt.studentId}`);
+            }}
+          >
+            👁️ View Details
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-text-primary hover:bg-background-light"
+            onClick={() => {
+              setOpenMenuStudentId(null);
+              setReattemptTarget(attempt);
+            }}
+          >
+            🔄 Re-Attempt
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-text-primary hover:bg-background-light rounded-b-xl"
+            onClick={() => {
+              setOpenMenuStudentId(null);
+              setExtraTimeTarget(attempt);
+              setExtraTimeMinutes("");
+            }}
+          >
+            ⏱️ Extra Time
+          </button>
+        </div>
+      );
+    })()}
+
+    {/* Re-Attempt Confirmation Modal */}
+
+    {reattemptTarget && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+        <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+          <h2 className="text-base font-bold text-text-primary">Allow Re-Attempt?</h2>
+          <p className="mt-2 text-sm text-text-secondary">
+            Grant <span className="font-semibold">{reattemptTarget.studentName || reattemptTarget.studentId}</span> permission to re-attempt this test. They will be able to start a new attempt the next time they open the test.
+          </p>
+          <div className="mt-5 flex justify-end gap-3">
+            <Button variant="secondary" onClick={() => setReattemptTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              isLoading={isGrantingReattempt}
+              onClick={async () => {
+                if (!testId || !reattemptTarget.studentId) return;
+                try {
+                  setIsGrantingReattempt(true);
+                  await reportsService.grantStudentReattempt(testId, reattemptTarget.studentId);
+                  addToast("Re-attempt granted successfully.", "success");
+                  setReattemptTarget(null);
+                } catch (err: any) {
+                  addToast(err?.message || "Failed to grant re-attempt.", "error");
+                } finally {
+                  setIsGrantingReattempt(false);
+                }
+              }}
+            >
+              Grant Re-Attempt
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* Extra Time Modal */}
+    {extraTimeTarget && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+        <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+          <h2 className="text-base font-bold text-text-primary">Grant Extra Time</h2>
+          <p className="mt-2 text-sm text-text-secondary">
+            Enter additional minutes for <span className="font-semibold">{extraTimeTarget.studentName || extraTimeTarget.studentId}</span>. If they are currently in progress, time is added immediately. Otherwise it applies on their next attempt.
+          </p>
+          <div className="mt-4">
+            <label className="text-xs font-semibold text-text-secondary">Extra Minutes</label>
+            <input
+              type="number"
+              min="1"
+              max="300"
+              placeholder="e.g. 15"
+              value={extraTimeMinutes}
+              onChange={(e) => setExtraTimeMinutes(e.target.value)}
+              className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="mt-5 flex justify-end gap-3">
+            <Button variant="secondary" onClick={() => setExtraTimeTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              isLoading={isGrantingExtraTime}
+              onClick={async () => {
+                const minutes = Number(extraTimeMinutes);
+                if (!testId || !extraTimeTarget.studentId || !minutes || minutes <= 0) {
+                  addToast("Please enter a valid number of minutes.", "error");
+                  return;
+                }
+                try {
+                  setIsGrantingExtraTime(true);
+                  await reportsService.grantStudentExtraTime(testId, extraTimeTarget.studentId, minutes);
+                  addToast(`${minutes} minute(s) of extra time granted.`, "success");
+                  setExtraTimeTarget(null);
+                } catch (err: any) {
+                  addToast(err?.message || "Failed to grant extra time.", "error");
+                } finally {
+                  setIsGrantingExtraTime(false);
+                }
+              }}
+            >
+              Grant Time
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };

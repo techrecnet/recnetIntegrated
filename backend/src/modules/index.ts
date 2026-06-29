@@ -14,11 +14,13 @@ import batchRoutes from './lms/batches/index.js';
 import courseRoutes from './lms/courses/index.js';
 import { questionBankRoutes } from './lms/questions/index.js';
 import { topicLibraryRoutes } from './lms/topics/index.js';
+import codingProblemRoutes from './lms/problems/index.js';
 
 // TestPad routes
 import testRoutes from './testpad/tests/index.js';
 import attemptRoutes from './testpad/attempts/index.js';
 import reportRoutes from './testpad/reports/index.js';
+import codeRoutes from './testpad/code/index.js';
 
 // User routes
 import { userRoutes } from './users/index.js';
@@ -50,6 +52,7 @@ router.use('/batches', batchRoutes);
 router.use('/courses', courseRoutes);
 router.use('/questions', questionBankRoutes);
 router.use('/topics-lib', topicLibraryRoutes);
+router.use('/problems', codingProblemRoutes);
 
 /**
  * TestPad Module Routes
@@ -57,6 +60,7 @@ router.use('/topics-lib', topicLibraryRoutes);
 router.use('/tests', testRoutes);
 router.use('/attempts', attemptRoutes);
 router.use('/reports', reportRoutes);
+router.use('/code', codeRoutes);
 
 /**
  * User Management Routes

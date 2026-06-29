@@ -52,7 +52,7 @@ export const QuestionPreviewModal = ({ questionId, isOpen, onClose }: QuestionPr
           word-wrap: normal;
         }
       `}</style>
-      <div className="space-y-4">
+      <div className="max-h-[70vh] overflow-y-auto space-y-4">
         {loading ? <Loader /> : null}
         {error ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">

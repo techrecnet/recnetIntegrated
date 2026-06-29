@@ -13,7 +13,35 @@ interface CourseOption {
   title: string;
 }
 
+interface StudentAttemptStatus {
+  id: string;
+  testId: string;
+  status: string;
+  percentage: number;
+  startedAt?: string;
+  submittedAt?: string;
+  createdAt?: string;
+}
+
 const delay = (ms = 200) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const toDateTimeLocalValue = (value: unknown): string => {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    return value;
+  }
+
+  const parsed = new Date(value as string | number | Date);
+  if (Number.isNaN(parsed.getTime())) return "";
+
+  const timezoneOffset = parsed.getTimezoneOffset() * 60_000;
+  return new Date(parsed.getTime() - timezoneOffset).toISOString().slice(0, 16);
+};
+
+const toTestDateFields = (test: any) => ({
+  startDateTime: toDateTimeLocalValue(test?.startDateTime ?? test?.startDate),
+  endDateTime: toDateTimeLocalValue(test?.endDateTime ?? test?.endDate)
+});
 
 const TEST_FIELDS = `
   id
@@ -43,6 +71,7 @@ const TEST_FIELDS = `
   }
   totalMarks
   totalQuestions
+  statistics
   allowedBatchIds
   isPublished
   settings
@@ -209,6 +238,20 @@ export const SUBMIT_ATTEMPT = gql`
   }
 `;
 
+export const GET_STUDENT_ATTEMPTS = gql`
+  query GetStudentAttempts($testId: ID!) {
+    studentAttempts(testId: $testId) {
+      id
+      testId
+      status
+      percentage
+      startedAt
+      submittedAt
+      createdAt
+    }
+  }
+`;
+
 const toDraftQuestion = (question: any): IQuestionLite => ({
   id: question.id,
   title: question.title,
@@ -251,6 +294,7 @@ const toApiSettings = (settings: ITestSettings) => ({
   enableNegativeMarking: settings.negativeMarking,
   enableSectionTimer: settings.sectionalTimer,
   resumeAllowed: settings.resumeAllowed,
+  allowReattempt: settings.resumeAllowed,
   autoSubmit: settings.autoSubmit,
   gracePeriodMinutes: settings.gracePeriodMinutes,
   showMarksInstant: settings.showMarksInstant,
@@ -281,6 +325,8 @@ export const testsService = {
     });
     return (data.tests || []).map((test: any) => ({
       ...test,
+      totalAttempts: Number(test?.statistics?.totalAttempts ?? test?.totalAttempts ?? 0),
+      totalSubmitted: Number(test?.statistics?.totalSubmitted ?? test?.submittedAttempts ?? 0),
       visibilityType: (test.allowedBatchIds || []).length ? "specific" : "all",
       settings: toDraftSettings(test.settings || {}),
       sections: (test.sections || []).map(toDraftSection)
@@ -296,6 +342,9 @@ export const testsService = {
     if (!data?.test) return null;
     return {
       ...data.test,
+      ...toTestDateFields(data.test),
+      totalAttempts: Number(data.test?.statistics?.totalAttempts ?? data.test?.totalAttempts ?? 0),
+      totalSubmitted: Number(data.test?.statistics?.totalSubmitted ?? data.test?.submittedAttempts ?? 0),
       visibilityType: (data.test.allowedBatchIds || []).length ? "specific" : "all",
       settings: toDraftSettings(data.test.settings || {}),
       sections: (data.test.sections || []).map(toDraftSection)
@@ -311,6 +360,12 @@ export const testsService = {
     if (!data?.testByShortLink) return null;
     return {
       ...data.testByShortLink,
+      totalAttempts: Number(
+        data.testByShortLink?.statistics?.totalAttempts ?? data.testByShortLink?.totalAttempts ?? 0
+      ),
+      totalSubmitted: Number(
+        data.testByShortLink?.statistics?.totalSubmitted ?? data.testByShortLink?.submittedAttempts ?? 0
+      ),
       visibilityType: (data.testByShortLink.allowedBatchIds || []).length ? "specific" : "all",
       settings: toDraftSettings(data.testByShortLink.settings || {}),
       sections: (data.testByShortLink.sections || []).map(toDraftSection)
@@ -567,7 +622,25 @@ export const testsService = {
       variables: { attemptId, questionId }
     });
     return true;
+  },
+
+  async getStudentAttempts(testId: string): Promise<StudentAttemptStatus[]> {
+    const { data } = await apolloClient.query({
+      query: GET_STUDENT_ATTEMPTS,
+      variables: { testId },
+      fetchPolicy: "network-only"
+    });
+
+    return (data?.studentAttempts || []).map((attempt: any) => ({
+      id: String(attempt.id),
+      testId: String(attempt.testId),
+      status: String(attempt.status || ""),
+      percentage: Number(attempt.percentage || 0),
+      startedAt: attempt.startedAt || undefined,
+      submittedAt: attempt.submittedAt || undefined,
+      createdAt: attempt.createdAt || undefined
+    }));
   }
 };
 
-export type { BatchOption, CourseOption };
+export type { BatchOption, CourseOption, StudentAttemptStatus };

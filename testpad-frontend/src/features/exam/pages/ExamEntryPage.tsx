@@ -31,6 +31,13 @@ const formatCountdown = (seconds: number) => {
   return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 };
 
+const isRateLimitError = (err: any) => {
+  const message = String(err?.message || "").toLowerCase();
+  return message.includes("429") || message.includes("too many requests") || message.includes("rate limit");
+};
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export const ExamEntryPage = () => {
   const { testId } = useParams();
   const navigate = useNavigate();
@@ -39,63 +46,98 @@ export const ExamEntryPage = () => {
   const authUser = useAppSelector((state) => state.auth.user);
   const [now, setNow] = useState(Date.now());
   const [showSubmit, setShowSubmit] = useState(false);
+  const showInlineEntryError = exam.error === "Test already submitted";
 
   useEffect(() => {
     if (!testId) return;
     if (exam.testTimer.status === "running" || exam.testSubmitted) return;
 
+    let cancelled = false;
+
     dispatch(resetExam());
     dispatch(setLoading(true));
 
-    testsService
-      .getTestById(testId)
-      .then((test) => {
-        if (!test) {
-          dispatch(setError("Test not found"));
+    const loadExam = async () => {
+      const maxRetries = 3;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+        try {
+          const test = await testsService.getTestById(testId);
+          if (cancelled) return;
+
+          if (!test) {
+            dispatch(setError("Test not found"));
+            return;
+          }
+
+          const mappedSections: ExamSection[] = (test.sections || []).map((section) => {
+            const poolKey = `${test.id}:${section.id}:${authUser?.id || authUser?.email || "student"}`;
+            const fullList = (section.questions || []).map((question) => ({
+              id: question.id,
+              title: question.title,
+              marks: question.marks
+            }));
+            const questions = applyPoolSelection(fullList, section.poolCount, poolKey);
+            const totalMarks = questions.reduce((sum, question) => sum + question.marks, 0);
+            return {
+              id: section.id,
+              title: section.title,
+              questions,
+              totalMarks
+            };
+          });
+
+          const totalMarks = mappedSections.reduce((sum, section) => sum + section.totalMarks, 0);
+          dispatch(
+            setTestInfo({
+              id: test.id,
+              title: test.title,
+              description: test.description || "",
+              durationMinutes: test.duration,
+              startDateTime: test.startDateTime,
+              totalMarks,
+              showMarksInstant: Boolean((test as any)?.settings?.showMarksInstant),
+              fullscreenRequired: Boolean((test as any)?.settings?.fullscreenOnly)
+            })
+          );
+          dispatch(setSections(mappedSections));
+          dispatch(
+            setStudentInfo({
+              name: authUser?.name || "Student",
+              rollNumber: (authUser as any)?.rollNumber || "N/A",
+              batch: "N/A"
+            })
+          );
+          dispatch(setError(null));
+          return;
+        } catch (err: any) {
+          if (cancelled) return;
+
+          const shouldRetry = isRateLimitError(err) && attempt < maxRetries;
+          if (shouldRetry) {
+            await wait(1000 * Math.pow(2, attempt));
+            continue;
+          }
+
+          if (isRateLimitError(err)) {
+            dispatch(setError("Server is busy right now (429). Please wait a few seconds and try again."));
+          } else {
+            dispatch(setError(err?.message || "Unable to load exam"));
+          }
           return;
         }
+      }
+    };
 
-        const mappedSections: ExamSection[] = (test.sections || []).map((section) => {
-          const poolKey = `${test.id}:${section.id}:${authUser?.id || authUser?.email || "student"}`;
-          const fullList = (section.questions || []).map((question) => ({
-            id: question.id,
-            title: question.title,
-            marks: question.marks
-          }));
-          const questions = applyPoolSelection(fullList, section.poolCount, poolKey);
-          const totalMarks = questions.reduce((sum, question) => sum + question.marks, 0);
-          return {
-            id: section.id,
-            title: section.title,
-            questions,
-            totalMarks
-          };
-        });
+    loadExam().finally(() => {
+      if (!cancelled) {
+        dispatch(setLoading(false));
+      }
+    });
 
-        const totalMarks = mappedSections.reduce((sum, section) => sum + section.totalMarks, 0);
-        dispatch(
-          setTestInfo({
-            id: test.id,
-            title: test.title,
-            description: test.description || "",
-            durationMinutes: test.duration,
-            startDateTime: test.startDateTime,
-            totalMarks,
-            showMarksInstant: Boolean((test as any)?.settings?.showMarksInstant),
-            fullscreenRequired: Boolean((test as any)?.settings?.fullscreenOnly)
-          })
-        );
-        dispatch(setSections(mappedSections));
-        dispatch(
-          setStudentInfo({
-            name: authUser?.name || "Student",
-            rollNumber: (authUser as any)?.rollNumber || "N/A",
-            batch: "N/A"
-          })
-        );
-      })
-      .catch(() => dispatch(setError("Unable to load exam")))
-      .finally(() => dispatch(setLoading(false)));
+    return () => {
+      cancelled = true;
+    };
   }, [authUser, dispatch, exam.testSubmitted, exam.testTimer.status, testId]);
 
   useEffect(() => {
@@ -126,12 +168,17 @@ export const ExamEntryPage = () => {
       dispatch(setAttemptId(attempt.id));
       dispatch(
         startExam({
-          durationSeconds: exam.testInfo.durationMinutes * 60,
+          durationSeconds: attempt.totalDuration,
           startedAt: new Date().toISOString()
         })
       );
     } catch (err: any) {
-      dispatch(setError(err?.message || "Unable to start exam"));
+      const message = String(err?.message || "");
+      if (message.includes("ALREADY_SUBMITTED") || message.toLowerCase().includes("already submitted")) {
+        dispatch(setError("Test already submitted"));
+      } else {
+        dispatch(setError(err?.message || "Unable to start exam"));
+      }
     } finally {
       dispatch(setLoading(false));
     }
@@ -146,7 +193,7 @@ export const ExamEntryPage = () => {
     return <Loader />;
   }
 
-  if (exam.error) {
+  if (exam.error && !showInlineEntryError) {
     return <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">{exam.error}</div>;
   }
 
@@ -166,7 +213,7 @@ export const ExamEntryPage = () => {
 
   if (exam.testTimer.status === "running") {
     return (
-      <>
+      <div className="max-w-[80%] mx-auto mt-10 ">
         <ExamSectionScreen
           sections={exam.sections}
           answers={exam.answers}
@@ -207,7 +254,7 @@ export const ExamEntryPage = () => {
           sections={exam.sections}
           answers={exam.answers}
         />
-      </>
+      </div>
     );
   }
 
@@ -215,6 +262,7 @@ export const ExamEntryPage = () => {
     <ExamStartScreen
       testInfo={exam.testInfo}
       studentInfo={exam.studentInfo}
+      errorMessage={showInlineEntryError ? exam.error : null}
       isStartEnabled={isStartEnabled}
       startCountdownLabel={startCountdown}
       onStart={handleStart}

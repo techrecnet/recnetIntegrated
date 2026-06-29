@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
-export type ToastType = "success" | "error" | "info";
+export type ToastType = "success" | "error" | "info" | "warning";
 
 interface ToastItem {
   id: string;
@@ -20,6 +20,8 @@ const getStyles = (type: ToastType) => {
       return "border-emerald-200 bg-emerald-50 text-emerald-700";
     case "error":
       return "border-rose-200 bg-rose-50 text-rose-700";
+    case "warning":
+      return "border-amber-200 bg-amber-50 text-amber-700";
     default:
       return "border-primary-200 bg-primary-50 text-primary";
   }

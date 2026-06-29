@@ -17,6 +17,22 @@ export interface ExamQuestion {
   content?: string;
   type?: string;
   options?: ExamQuestionOption[];
+  codeTemplates?: Array<{
+    language: string;
+    headCode: string;
+    bodyCode: string;
+    tailCode: string;
+  }>;
+  webCodeTemplate?: {
+    html: string;
+    css: string;
+    javascript: string;
+  };
+  evaluators?: Array<{
+    description: string;
+    evaluatorCode: string;
+    marks: number;
+  }>;
   marks: number;
 }
 

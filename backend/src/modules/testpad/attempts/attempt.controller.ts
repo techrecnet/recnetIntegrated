@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { Attempt, Test } from '../../../db/index';
-import { logger } from '../../../utils/logger';
-import type { ITokenPayload } from '../../../services/auth.service';
+import { Attempt, Test } from '../../../db/index.js';
+import { logger } from '../../../utils/logger.js';
+import type { ITokenPayload } from '../../../services/auth.service.js';
 
 export interface AuthRequest extends Request {
   user?: ITokenPayload;
@@ -119,7 +119,58 @@ export class AttemptController {
         });
       }
 
-      // Create attempt
+      // Check if student already has a submitted or in-progress attempt
+      const existingAttempt = await Attempt.findOne({
+        testId,
+        studentId: req.user?.userId,
+        status: { $in: ['submitted', 'in-progress'] }
+      });
+
+      if (existingAttempt) {
+        if (existingAttempt.status === 'submitted') {
+          return res.status(409).json({
+            success: false,
+            code: 'ALREADY_SUBMITTED',
+            message: 'You have already submitted this test.',
+            data: { attemptId: existingAttempt._id, submittedAt: existingAttempt.submittedAt }
+          });
+        }
+
+        // Student has an in-progress attempt — check if their time has expired
+        const durationSeconds = test.duration * 60;
+        const deadline = new Date(existingAttempt.startedAt.getTime() + durationSeconds * 1000);
+        const testEnd = test.endDateTime ? new Date(test.endDateTime) : null;
+        const effectiveDeadline = testEnd && testEnd < deadline ? testEnd : deadline;
+
+        if (now >= effectiveDeadline) {
+          // Time has expired — auto-submit and block re-entry
+          existingAttempt.status = 'submitted';
+          existingAttempt.submittedAt = now;
+          existingAttempt.activityLog.push({
+            action: 'submit',
+            timestamp: now,
+            details: 'Auto-submitted on re-entry: exam time had expired'
+          });
+          await existingAttempt.save();
+
+          return res.status(409).json({
+            success: false,
+            code: 'ALREADY_SUBMITTED',
+            message: 'Your exam time has expired and the test has been automatically submitted.',
+            data: { attemptId: existingAttempt._id, submittedAt: now }
+          });
+        }
+
+        // Time has not expired — resume existing attempt
+        logger.info(`Resuming in-progress attempt ${existingAttempt._id} for student ${req.user?.userId}`);
+        return res.status(200).json({
+          success: true,
+          message: 'Resuming existing attempt',
+          data: existingAttempt
+        });
+      }
+
+      // Create a fresh attempt
       const attempt = new Attempt({
         testId,
         studentId: req.user?.userId,

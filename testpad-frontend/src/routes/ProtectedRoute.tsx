@@ -5,7 +5,7 @@ export const ProtectedRoute = () => {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {
-    return <Navigate to="/auth-redirect" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   return <Outlet />;

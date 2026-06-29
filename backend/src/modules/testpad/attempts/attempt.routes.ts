@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import AttemptController from './attempt.controller';
-import { authMiddleware } from '../../../modules/auth/index';
+import AttemptController from './attempt.controller.js';
+import { authMiddleware } from '../../../modules/auth/index.js';
 
 const router = Router();
 

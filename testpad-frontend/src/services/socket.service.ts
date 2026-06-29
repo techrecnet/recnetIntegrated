@@ -5,10 +5,15 @@ import { store } from "../app/store";
 let socket: Socket | null = null;
 
 export type TestUpdatePayload = {
-  type: "duration-updated" | "questions-updated" | "security-updated";
+  type: "duration-updated" | "questions-updated" | "security-updated" | "extra-time-granted";
   testId: string;
   durationMinutes?: number;
   endDateTime?: string;
+  studentId?: string;
+  attemptId?: string;
+  extraMinutes?: number;
+  totalDurationSeconds?: number;
+  questionId?: string;
   isLive?: boolean;
   updatedAt?: string;
 };

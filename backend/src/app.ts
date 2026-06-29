@@ -1,28 +1,48 @@
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@apollo/server/express4';
-import express, { Express, Request, Response, NextFunction } from 'express';
+import express, { Express, Request, Response, NextFunction, RequestHandler } from 'express';
 import { createServer } from 'http';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { appConfig } from './config/app.config';
-import { connectDatabase } from './db/connection';
-import { logger } from './utils/logger';
-import { authMiddleware, requireRole, rateLimit, errorHandler } from './middleware/auth.middleware';
-import { typeDefs } from './graphql/schema.graphql';
-import { resolvers } from './graphql/resolvers';
-import { storageService } from './services/storage.service';
-import { socketService } from './services/socket.service';
-import { GraphQLContext } from './graphql/resolvers';
-import { seedDatabase } from './db/seed';
-import { reportService } from './modules/reports/index';
+import { appConfig } from './config/app.config.js';
+import { connectDatabase } from './db/connection.js';
+import { logger } from './utils/logger.js';
+import { authMiddleware, requireRole, rateLimit, errorHandler } from './middleware/auth.middleware.js';
+import { typeDefs } from './graphql/schema.graphql.js';
+import { resolvers } from './graphql/resolvers.js';
+import { storageService } from './services/storage.service.js';
+import { socketService } from './services/socket.service.js';
+import { GraphQLContext } from './graphql/resolvers.js';
+import { seedDatabase } from './db/seed.js';
+import { reportService } from './modules/reports/index.js';
 import * as XLSX from 'xlsx';
-import apiRoutes from './modules/index';
+import apiRoutes from './modules/index.js';
+import { startExamAutoSubmitScheduler } from './services/exam-auto-submit.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export async function createApp(): Promise<Express> {
   const app = express();
+
+  const normalizeOrigin = (value: string) => value.trim().replace(/\/$/, '');
+  const extraCorsOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const allowedOrigins = new Set(
+    [
+      appConfig.frontendUrl,
+      'https://test.recnetai.in',
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'http://localhost:5175',
+      ...extraCorsOrigins,
+    ].map(normalizeOrigin),
+  );
+
+  // Respect reverse proxies (required for accurate req.ip in production)
+  app.set('trust proxy', 1);
 
   // Middleware
   app.use(express.json({ limit: '10mb' }));
@@ -31,14 +51,8 @@ export async function createApp(): Promise<Express> {
   // CORS
   app.use((req: Request, res: Response, next: NextFunction) => {
     const requestOrigin = req.headers.origin;
-    const allowedOrigins = new Set([
-      appConfig.frontendUrl,
-      'http://localhost:5173',
-      'http://localhost:5174',
-      'http://localhost:5175',
-    ]);
 
-    if (requestOrigin && allowedOrigins.has(requestOrigin)) {
+    if (requestOrigin && allowedOrigins.has(normalizeOrigin(requestOrigin))) {
       res.header('Access-Control-Allow-Origin', requestOrigin);
       res.header('Access-Control-Allow-Credentials', 'true');
     }
@@ -54,9 +68,6 @@ export async function createApp(): Promise<Express> {
     }
   });
 
-  // Rate limiting
-  app.use(rateLimit(1000, 15 * 60 * 1000)); // 1000 requests per 15 minutes
-
   // Static files for uploads
   app.use('/uploads', express.static(appConfig.upload.path));
 
@@ -64,6 +75,9 @@ export async function createApp(): Promise<Express> {
   app.get('/health', (req: Request, res: Response) => {
     res.json({ status: 'OK', timestamp: new Date().toISOString() });
   });
+
+  // Global rate limiting (after static/health routes)
+  app.use(rateLimit(3000, 15 * 60 * 1000)); // 3000 requests per 15 minutes per user/IP
 
   // File upload endpoint
   const upload = multer({
@@ -78,7 +92,10 @@ export async function createApp(): Promise<Express> {
     },
   });
 
-  app.post('/api/upload', authMiddleware, upload.single('file'), async (req: Request, res: Response) => {
+  // Cast multer middleware to local Express RequestHandler to tolerate duplicated @types/express trees in CI/server installs.
+  const uploadSingleFile = upload.single('file') as unknown as RequestHandler;
+
+  app.post('/api/upload', authMiddleware, uploadSingleFile, async (req: Request, res: Response) => {
     try {
       if (!req.file) {
         res.status(400).json({ error: 'No file provided' });
@@ -259,7 +276,7 @@ export async function startServer(): Promise<void> {
 
     // Auto-seed database with dummy users if needed
     const { User } = await import('./db/models/lms/User.js');
-    const adminExists = await User.findOne({ email: 'admin@example.com' });
+    const adminExists = await User.findOne({ email: 'admin@recnet.com' });
     if (!adminExists) {
       logger.info('Seeding database with dummy users...');
       await seedDatabase();
@@ -273,8 +290,10 @@ export async function startServer(): Promise<void> {
     const port = appConfig.serverPort;
     const httpServer = createServer(app);
     socketService.init(httpServer);
+  // Start exam auto-submit scheduler (handles students who close browser mid-exam)
+  startExamAutoSubmitScheduler();
 
-    httpServer.listen(port, () => {
+  httpServer.listen(port, () => {
       logger.info(`Server running on ${appConfig.baseAppUrl}`);
       logger.info(`GraphQL endpoint: ${appConfig.baseAppUrl}/graphql`);
     });

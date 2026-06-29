@@ -8,7 +8,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
   primary:
-    "bg-primary-600 text-white shadow-sm hover:bg-primary-800 hover:shadow-md focus:ring-primary-100",
+    "bg-primary-600 text-white shadow-sm hover:bg-primary-700 active:bg-primary-800 hover:shadow-md focus:ring-primary-200",
   secondary:
     "bg-background-light text-primary border border-border-light shadow-sm hover:bg-primary-50 hover:shadow-md focus:ring-primary-100",
   danger:
@@ -26,7 +26,7 @@ export const Button = ({
     <button
       {...props}
       disabled={isLoading || props.disabled}
-      className={`inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${className}`}
     >
       {isLoading ? "Loading..." : children}
     </button>

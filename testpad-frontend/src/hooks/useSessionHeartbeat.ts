@@ -2,12 +2,13 @@ import { useEffect } from 'react';
 import { useAppSelector } from '../app/hooks';
 import { apiConfig } from '../config/api.config';
 
-const HEARTBEAT_INTERVAL = 4 * 60 * 1000; // 4 minutes in milliseconds
+const HEARTBEAT_INTERVAL = 8 * 60 * 1000; // 8 minutes in milliseconds (increased from 4 to reduce rate limiting)
 
 /**
  * Custom hook to periodically refresh the session by calling the refresh-token endpoint.
  * Keeps the user logged in even during idle periods.
  * Only runs when the user is authenticated.
+ * Rate limited to prevent hitting backend rate limits.
  */
 export const useSessionHeartbeat = () => {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
@@ -45,8 +46,8 @@ export const useSessionHeartbeat = () => {
       }
     };
 
-    // Run refresh immediately on hook mount
-    refreshSession();
+    // Do NOT run refresh immediately on hook mount to avoid rate limiting on app start
+    // Only run on the interval
 
     // Set up interval for periodic refresh
     const intervalId = setInterval(() => {

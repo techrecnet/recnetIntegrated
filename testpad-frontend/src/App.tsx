@@ -28,6 +28,22 @@ function App() {
 
     const bootstrapSession = async () => {
       try {
+        // Check if bootstrap has already run to avoid duplicate calls (e.g., due to React StrictMode)
+        const bootstrapRunKey = 'session_bootstrap_run';
+        if (sessionStorage.getItem(bootstrapRunKey)) {
+          console.debug('[App] Bootstrap already run, skipping');
+          setIsLoading(false);
+          return;
+        }
+        sessionStorage.setItem(bootstrapRunKey, 'true');
+
+        // If no token exists, skip the /auth/me call entirely — user must log in
+        const existingToken = localStorage.getItem(apiConfig.tokenKey);
+        if (!existingToken) {
+          setIsLoading(false);
+          return;
+        }
+
         // Single bootstrap request to avoid auth race conditions on first load.
         const user = await sessionService.getCurrentUser();
 
@@ -45,9 +61,21 @@ function App() {
               refreshToken: localStorage.getItem(apiConfig.refreshTokenKey) || ''
             })
           );
+        } else if (isMounted) {
+          // If no user returned, ensure auth state is cleared
+          dispatch({ type: 'auth/clearAuth' });
         }
-      } catch (error) {
+      } catch (error: any) {
         console.error('Session validation error:', error);
+        // Only clear auth on explicit 401 / session-expired errors, not network failures
+        const isAuthError =
+          error?.message === 'Session expired' ||
+          error?.message === 'SESSION_EXPIRED_NO_REDIRECT' ||
+          error?.status === 401;
+        if (isMounted && isAuthError) {
+          dispatch({ type: 'auth/clearAuth' });
+        }
+        // On network errors, keep existing localStorage-loaded auth state intact
       } finally {
         if (isMounted) {
           setIsLoading(false);

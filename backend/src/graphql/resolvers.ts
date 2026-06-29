@@ -12,6 +12,15 @@ import { testService } from '../modules/tests/test.service.js';
 import { notificationService } from '../services/notification.service.js';
 import { socketService } from '../services/socket.service.js';
 import { reportService } from '../modules/reports/index.js';
+import { Types } from 'mongoose';
+
+const asArray = (value: any): any[] => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    return Object.values(value);
+  }
+  return [];
+};
 
 const toGraphUser = (user: any) => {
   const obj = user?.toObject ? user.toObject() : user;
@@ -271,6 +280,14 @@ export const resolvers = {
     question: async (parent: any, args: { id: string }, context: GraphQLContext) => {
       if (!context.user) throw new Error('Unauthorized');
       const question = await Question.findOne({ _id: args.id, isDeleted: false });
+      if (question?.type === 'coding') {
+        console.log('[GraphQL question] fetched coding question snapshot:', {
+          id: question._id?.toString(),
+          supportedLanguages: (question as any).supportedLanguages || [],
+          codeTemplatesCount: Array.isArray((question as any).codeTemplates) ? (question as any).codeTemplates.length : 0,
+          firstTemplate: Array.isArray((question as any).codeTemplates) ? (question as any).codeTemplates[0] : null
+        });
+      }
       return toGraphQuestion(question);
     },
     questions: async (
@@ -340,6 +357,17 @@ export const resolvers = {
         if (context.user.userId !== args.studentId) throw new Error('Forbidden');
       }
       return reportService.getStudentTestReport(args.testId, args.studentId);
+    },
+    getStudentAttemptReports: async (
+      parent: any,
+      args: { testId: string; studentId: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.user) throw new Error('Unauthorized');
+      if (!['admin', 'mentor'].includes(context.user.role)) {
+        if (context.user.userId !== args.studentId) throw new Error('Forbidden');
+      }
+      return reportService.getStudentAttemptReports(args.testId, args.studentId);
     },
     getStudentDashboard: async (parent: any, args: { studentId: string }, context: GraphQLContext) => {
       if (!context.user) throw new Error('Unauthorized');
@@ -452,7 +480,6 @@ export const resolvers = {
     
       // Generate temporary password
       const tempPassword = Math.random().toString(36).slice(-8);
-      const hashedPassword = await authService.hashPassword(tempPassword);
     
       const newUser = await User.create({
         email: args.email.toLowerCase(),
@@ -461,7 +488,7 @@ export const resolvers = {
         lastName: args.lastName,
         phone: args.phone,
         role: args.role.toLowerCase(),
-        password: hashedPassword,
+        password: tempPassword,
         isActive: true,
         isDeleted: false,
         createdBy: context.user.userId,
@@ -523,14 +550,13 @@ export const resolvers = {
         throw new Error('Password must be at least 6 characters');
       }
 
-      const hashedPassword = await authService.hashPassword(args.newPassword);
-      const updated = await User.findByIdAndUpdate(
-        args.id,
-        { password: hashedPassword, updatedBy: context.user.userId },
-        { new: true }
-      );
+      const updated = await User.findById(args.id).select('+password');
 
       if (!updated) throw new Error('User not found');
+
+      updated.password = args.newPassword;
+      updated.updatedBy = new Types.ObjectId(context.user.userId);
+      await updated.save();
       return true;
     },
 
@@ -542,13 +568,16 @@ export const resolvers = {
         throw new Error('Password must be at least 6 characters');
       }
 
-      const hashedPassword = await authService.hashPassword(args.newPassword);
-      const result = await User.updateMany(
-        { isDeleted: false },
-        { password: hashedPassword, updatedBy: context.user.userId }
-      );
+      const users = await User.find({ isDeleted: false }).select('+password');
+      const updatedBy = new Types.ObjectId(context.user.userId);
 
-      return result.modifiedCount ?? 0;
+      for (const user of users) {
+        user.password = args.newPassword;
+        user.updatedBy = updatedBy;
+        await user.save();
+      }
+
+      return users.length;
     },
 
     markNotificationRead: async (parent: any, args: { id: string }, context: GraphQLContext) => {
@@ -1002,7 +1031,9 @@ export const resolvers = {
       }
 
       const normalizedType = typeof args.type === 'string' ? args.type.toLowerCase() : 'mcq';
-      const type = ['mcq', 'single_word', 'file_upload'].includes(normalizedType) ? normalizedType : 'mcq';
+      const type = ['mcq', 'single_word', 'file_upload', 'coding', 'web'].includes(normalizedType)
+        ? normalizedType
+        : 'mcq';
 
       let options = Array.isArray(args.options) ? args.options : [];
       let correctAnswers: string[] = [];
@@ -1019,6 +1050,59 @@ export const resolvers = {
         correctAnswers = [];
       }
 
+      const incomingTestCases = asArray(args.testCases);
+      const incomingSupportedLanguages = asArray(args.supportedLanguages);
+      const incomingCodeTemplates = asArray(args.codeTemplates);
+
+      const testCases = type === 'coding' && incomingTestCases.length > 0
+        ? incomingTestCases.map((tc: any) => ({
+            input: String(tc.input ?? ''),
+            expectedOutput: String(tc.expectedOutput ?? ''),
+            marks: Number(tc.marks ?? 0),
+            isHidden: Boolean(tc.isHidden),
+          }))
+        : [];
+
+      const allowedLanguages = ['c', 'cpp', 'java', 'csharp', 'javascript', 'python', 'sql'];
+      const normalizedSupportedLanguages = incomingSupportedLanguages.length > 0
+        ? incomingSupportedLanguages
+            .map((language: any) => String(language ?? '').toLowerCase())
+            .filter((language: string) => allowedLanguages.includes(language))
+        : [];
+
+      const codeTemplates = type === 'coding' && incomingCodeTemplates.length > 0
+        ? incomingCodeTemplates
+            .map((template: any) => ({
+              language: String(template?.language ?? '').toLowerCase(),
+              headCode: String(template?.headCode ?? ''),
+              bodyCode: String(template?.bodyCode ?? ''),
+              tailCode: String(template?.tailCode ?? ''),
+            }))
+            .filter((template: any) => allowedLanguages.includes(template.language))
+        : [];
+      const supportedLanguages = type === 'coding'
+        ? (normalizedSupportedLanguages.length > 0
+            ? normalizedSupportedLanguages
+            : codeTemplates.map((template: any) => template.language))
+        : [];
+
+      const webCodeTemplate = type === 'web' && args.webCodeTemplate && typeof args.webCodeTemplate === 'object'
+        ? {
+            html: String(args.webCodeTemplate.html ?? ''),
+            css: String(args.webCodeTemplate.css ?? ''),
+            javascript: String(args.webCodeTemplate.javascript ?? ''),
+          }
+        : { html: '', css: '', javascript: '' };
+
+      const incomingEvaluators = asArray(args.evaluators);
+      const evaluators = type === 'web' && incomingEvaluators.length > 0
+        ? incomingEvaluators.map((evaluator: any) => ({
+            description: String(evaluator?.description ?? ''),
+            evaluatorCode: String(evaluator?.evaluatorCode ?? ''),
+            marks: Number(evaluator?.marks ?? 0),
+          }))
+        : [];
+
       try {
         const created = await Question.create({
           title: args.title,
@@ -1032,7 +1116,12 @@ export const resolvers = {
           course: args.course,
           keywords: args.keywords || [],
           imageUrl: args.imageUrl,
+          supportedLanguages,
+          codeTemplates,
+          webCodeTemplate,
+          evaluators,
           isPublic: typeof args.isPublic === 'boolean' ? args.isPublic : false,
+          testCases,
           createdBy: context.user.userId,
           updatedBy: context.user.userId,
         });
@@ -1054,7 +1143,9 @@ export const resolvers = {
       if (args.difficulty !== undefined) updateData.difficulty = args.difficulty.toLowerCase();
       if (args.type !== undefined) {
         const normalizedType = typeof args.type === 'string' ? args.type.toLowerCase() : 'mcq';
-        updateData.type = ['mcq', 'single_word', 'file_upload'].includes(normalizedType) ? normalizedType : 'mcq';
+        updateData.type = ['mcq', 'single_word', 'file_upload', 'coding', 'web'].includes(normalizedType)
+          ? normalizedType
+          : 'mcq';
       }
 
       const nextType = updateData.type ?? undefined;
@@ -1073,11 +1164,82 @@ export const resolvers = {
           : [];
       }
 
-      if (nextType === 'single_word' || nextType === 'file_upload') {
+      if (nextType === 'single_word' || nextType === 'file_upload' || nextType === 'coding' || nextType === 'web') {
         updateData.options = [];
-        if (nextType === 'file_upload') {
+        if (nextType === 'file_upload' || nextType === 'coding' || nextType === 'web') {
           updateData.correctAnswers = [];
         }
+      }
+
+      if (args.webCodeTemplate !== undefined) {
+        updateData.webCodeTemplate = args.webCodeTemplate && typeof args.webCodeTemplate === 'object'
+          ? {
+              html: String(args.webCodeTemplate.html ?? ''),
+              css: String(args.webCodeTemplate.css ?? ''),
+              javascript: String(args.webCodeTemplate.javascript ?? ''),
+            }
+          : { html: '', css: '', javascript: '' };
+      }
+
+      if (args.evaluators !== undefined) {
+        const incomingEvaluators = asArray(args.evaluators);
+        updateData.evaluators = incomingEvaluators.length > 0
+          ? incomingEvaluators.map((evaluator: any) => ({
+              description: String(evaluator?.description ?? ''),
+              evaluatorCode: String(evaluator?.evaluatorCode ?? ''),
+              marks: Number(evaluator?.marks ?? 0),
+            }))
+          : [];
+      }
+
+      if (nextType && nextType !== 'web') {
+        updateData.webCodeTemplate = { html: '', css: '', javascript: '' };
+        updateData.evaluators = [];
+      }
+      if (args.testCases !== undefined) {
+        const incomingTestCases = asArray(args.testCases);
+        updateData.testCases = incomingTestCases.length > 0
+          ? incomingTestCases.map((tc: any) => ({
+              input: String(tc.input ?? ''),
+              expectedOutput: String(tc.expectedOutput ?? ''),
+              marks: Number(tc.marks ?? 0),
+              isHidden: Boolean(tc.isHidden),
+            }))
+          : [];
+      }
+      if (args.supportedLanguages !== undefined) {
+        const allowedLanguages = ['c', 'cpp', 'java', 'csharp', 'javascript', 'python', 'sql'];
+        const incomingSupportedLanguages = asArray(args.supportedLanguages);
+        updateData.supportedLanguages = incomingSupportedLanguages.length > 0
+          ? incomingSupportedLanguages
+              .map((language: any) => String(language ?? '').toLowerCase())
+              .filter((language: string) => allowedLanguages.includes(language))
+          : [];
+      }
+      if (args.codeTemplates !== undefined) {
+        const allowedLanguages = ['c', 'cpp', 'java', 'csharp', 'javascript', 'python', 'sql'];
+        const incomingCodeTemplates = asArray(args.codeTemplates);
+        updateData.codeTemplates = incomingCodeTemplates.length > 0
+          ? incomingCodeTemplates
+              .map((template: any) => ({
+                language: String(template?.language ?? '').toLowerCase(),
+                headCode: String(template?.headCode ?? ''),
+                bodyCode: String(template?.bodyCode ?? ''),
+                tailCode: String(template?.tailCode ?? ''),
+              }))
+              .filter((template: any) => allowedLanguages.includes(template.language))
+          : [];
+      }
+      if (nextType === 'coding') {
+        const hasSupportedLanguages = Array.isArray(updateData.supportedLanguages) && updateData.supportedLanguages.length > 0;
+        const hasCodeTemplates = Array.isArray(updateData.codeTemplates) && updateData.codeTemplates.length > 0;
+        if (!hasSupportedLanguages && hasCodeTemplates) {
+          updateData.supportedLanguages = updateData.codeTemplates.map((template: any) => template.language);
+        }
+      }
+      if (nextType && nextType !== 'coding') {
+        updateData.supportedLanguages = [];
+        updateData.codeTemplates = [];
       }
       if (args.tags !== undefined) updateData.tags = args.tags;
       if (args.course !== undefined) updateData.course = args.course;
@@ -1085,7 +1247,45 @@ export const resolvers = {
       if (args.keywords !== undefined) updateData.keywords = args.keywords;
       if (args.imageUrl !== undefined) updateData.imageUrl = args.imageUrl;
 
+      if ((nextType === 'coding' || args.type === 'coding' || args.codeTemplates !== undefined) && Array.isArray(args.codeTemplates)) {
+        console.log('[GraphQL updateQuestion] incoming coding templates:', {
+          id: args.id,
+          supportedLanguages: args.supportedLanguages,
+          codeTemplatesCount: args.codeTemplates.length,
+          firstTemplate: args.codeTemplates[0] || null
+        });
+      }
+
       const updated = await Question.findByIdAndUpdate(args.id, updateData, { new: true });
+
+      if (updated?.type === 'coding') {
+        console.log('[GraphQL updateQuestion] updated coding question snapshot:', {
+          id: updated._id?.toString(),
+          supportedLanguages: (updated as any).supportedLanguages || [],
+          codeTemplatesCount: Array.isArray((updated as any).codeTemplates) ? (updated as any).codeTemplates.length : 0,
+          firstTemplate: Array.isArray((updated as any).codeTemplates) ? (updated as any).codeTemplates[0] : null
+        });
+      }
+
+      // Notify students in any live test that contains this question
+      try {
+        const affectedTests = await Test.find({
+          isDeleted: false,
+          'sections.questions': args.id
+        }).select('_id').lean();
+
+        for (const test of affectedTests) {
+          socketService.emitTestUpdate(test._id.toString(), {
+            type: 'questions-updated',
+            testId: test._id.toString(),
+            questionId: args.id,
+            updatedAt: new Date().toISOString()
+          });
+        }
+      } catch (e) {
+        logger.warn('Failed to emit question update socket events', e);
+      }
+
       return toGraphQuestion(updated);
     },
     cloneQuestion: async (parent: any, args: { id: string }, context: GraphQLContext) => {
@@ -1109,6 +1309,8 @@ export const resolvers = {
         course: original.course,
         keywords: original.keywords,
         imageUrl: original.imageUrl,
+        supportedLanguages: original.supportedLanguages || [],
+        codeTemplates: original.codeTemplates || [],
         isPublic: original.isPublic,
         createdBy: context.user.userId,
         updatedBy: context.user.userId,
@@ -1175,29 +1377,57 @@ export const resolvers = {
       const test = await Test.findById(args.testId).lean();
       if (!test || test.isDeleted) throw new Error('Test not found');
 
-      const activeAttempt = await Attempt.findOne({
+      // Find latest attempt regardless of status
+      const latestAttempt = await Attempt.findOne({
         testId: args.testId,
         studentId: context.user.userId,
-        status: 'in-progress'
-      }).lean();
+        isDeleted: false,
+      }).sort({ createdAt: -1 });
 
-      if (activeAttempt) {
-        throw new Error('Attempt already in progress');
-      }
+      if (latestAttempt) {
+        if (latestAttempt.status === 'in-progress') {
+          const now = new Date();
+          const durationSeconds = latestAttempt.totalDuration;
+          const startedAt = new Date(latestAttempt.startedAt);
+          const deadline = new Date(startedAt.getTime() + durationSeconds * 1000);
+          const testEnd = test.endDateTime ? new Date(test.endDateTime) : null;
+          const effectiveDeadline = testEnd && testEnd < deadline ? testEnd : deadline;
 
-      const allowReattempt = Boolean(test.settings?.allowReattempt);
-      const totalAttempts = await Attempt.countDocuments({
-        testId: args.testId,
-        studentId: context.user.userId
-      });
+          if (now >= effectiveDeadline) {
+            latestAttempt.status = 'submitted';
+            latestAttempt.submittedAt = now;
+            latestAttempt.activityLog = [
+              ...(latestAttempt.activityLog || []),
+              {
+                action: 'submit',
+                timestamp: now,
+                details: 'Auto-submitted on re-entry: exam time had expired'
+              }
+            ];
+            await latestAttempt.save();
+            throw new Error('ALREADY_SUBMITTED: Test already submitted');
+          }
 
-      if (totalAttempts > 0 && !allowReattempt) {
-        throw new Error('Reattempts are not allowed for this test');
-      }
+          return toGraphAttempt(latestAttempt);
+        }
 
-      if (allowReattempt && test.settings?.reattemptLimit) {
-        if (totalAttempts >= Number(test.settings.reattemptLimit)) {
-          throw new Error('Reattempt limit reached for this test');
+        if (latestAttempt.status === 'submitted') {
+          // Re-attempt is only allowed if admin/mentor has explicitly granted it per student
+          if (!latestAttempt.reattemptGranted) {
+            throw new Error('ALREADY_SUBMITTED: Test already submitted');
+          }
+          // Reattempt limit still applies
+          const totalAttempts = await Attempt.countDocuments({
+            testId: args.testId,
+            studentId: context.user.userId,
+            isDeleted: false,
+          });
+          if (test.settings?.reattemptLimit && totalAttempts >= Number(test.settings.reattemptLimit)) {
+            throw new Error('Reattempt limit reached for this test');
+          }
+          // Consume the grant
+          latestAttempt.reattemptGranted = false;
+          await latestAttempt.save();
         }
       }
 
@@ -1205,12 +1435,17 @@ export const resolvers = {
       const batchId = user?.batchIds?.[0] || test.allowedBatchIds?.[0];
       if (!batchId) throw new Error('No batch assigned');
 
+      // Check for any extra time grant on the latest submitted attempt
+      const extraSeconds = latestAttempt?.extraTimeGrantedMinutes
+        ? Number(latestAttempt.extraTimeGrantedMinutes) * 60
+        : 0;
+
       const attempt = await Attempt.create({
         testId: args.testId,
         studentId: context.user.userId,
         batchId,
         status: 'in-progress',
-        totalDuration: (test.duration || 0) * 60,
+        totalDuration: (test.duration || 0) * 60 + extraSeconds,
         answers: [],
         totalMarks: test.totalMarks || 0,
         marksObtained: 0,
@@ -1294,6 +1529,84 @@ export const resolvers = {
         status: attempt.status?.toUpperCase().replace('-', '_'),
         updatedAt: new Date().toISOString()
       });
+      return true;
+    },
+    grantStudentReattempt: async (
+      parent: any,
+      args: { testId: string; studentId: string },
+      context: GraphQLContext,
+    ) => {
+      if (!context.user) throw new Error('Unauthorized');
+      if (!['admin', 'mentor'].includes(context.user.role)) throw new Error('Forbidden');
+
+      const latestAttempt = await Attempt.findOne({
+        testId: args.testId,
+        studentId: args.studentId,
+        status: 'submitted',
+        isDeleted: false,
+      }).sort({ createdAt: -1 });
+
+      if (!latestAttempt) throw new Error('No submitted attempt found for this student');
+
+      latestAttempt.reattemptGranted = true;
+      await latestAttempt.save();
+      return true;
+    },
+    grantStudentExtraTime: async (
+      parent: any,
+      args: { testId: string; studentId: string; extraMinutes: number },
+      context: GraphQLContext,
+    ) => {
+      if (!context.user) throw new Error('Unauthorized');
+      if (!['admin', 'mentor'].includes(context.user.role)) throw new Error('Forbidden');
+
+      if (!args.extraMinutes || args.extraMinutes <= 0) throw new Error('Extra minutes must be greater than 0');
+
+      const extraSeconds = args.extraMinutes * 60;
+
+      // Try to add extra time to an in-progress attempt first
+      const inProgressAttempt = await Attempt.findOne({
+        testId: args.testId,
+        studentId: args.studentId,
+        status: 'in-progress',
+        isDeleted: false,
+      });
+
+      if (inProgressAttempt) {
+        inProgressAttempt.totalDuration = (inProgressAttempt.totalDuration || 0) + extraSeconds;
+        await inProgressAttempt.save();
+
+        socketService.emitTestUpdate(args.testId, {
+          type: 'extra-time-granted',
+          testId: args.testId,
+          studentId: args.studentId,
+          attemptId: inProgressAttempt._id?.toString(),
+          extraMinutes: args.extraMinutes,
+          totalDurationSeconds: inProgressAttempt.totalDuration,
+          updatedAt: new Date().toISOString()
+        });
+
+        socketService.emitLiveMonitorUpdate(args.testId, {
+          type: 'extra-time-granted',
+          studentId: args.studentId,
+          extraMinutes: args.extraMinutes,
+          updatedAt: new Date().toISOString()
+        });
+        return true;
+      }
+
+      // Otherwise store on latest submitted attempt so it applies on next reattempt
+      const latestAttempt = await Attempt.findOne({
+        testId: args.testId,
+        studentId: args.studentId,
+        status: 'submitted',
+        isDeleted: false,
+      }).sort({ createdAt: -1 });
+
+      if (!latestAttempt) throw new Error('No attempt found for this student');
+
+      latestAttempt.extraTimeGrantedMinutes = (latestAttempt.extraTimeGrantedMinutes || 0) + args.extraMinutes;
+      await latestAttempt.save();
       return true;
     },
     submitAttempt: async (parent: any, args: { id: string }, context: GraphQLContext) => {

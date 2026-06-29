@@ -29,7 +29,9 @@ const emptyDraft: ITestDraft = {
     gracePeriodMinutes: 5,
     autoSubmit: false,
     shuffleQuestions: false,
-    showMarksInstant: false
+    showMarksInstant: false,
+    maxFullscreenViolations: 3,
+    maxTabSwitchViolations: 5
   }
 };
 
@@ -157,7 +159,7 @@ export const TestEditPage = () => {
         </div>
         {hasStarted ? (
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
-            This test has already started. Title, start date, and link are locked.
+            This test has already started. Title and link are locked.
           </div>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
@@ -209,7 +211,8 @@ export const TestEditPage = () => {
               errors={basicMethods.formState.errors}
               batches={batches}
               onGenerateLink={handleGenerateLink}
-              lockTitleAndStart={hasStarted}
+              lockTitle={hasStarted}
+              lockStartDate={false}
               lockShortLink={hasStarted}
             />
             <div className="flex items-center justify-between">

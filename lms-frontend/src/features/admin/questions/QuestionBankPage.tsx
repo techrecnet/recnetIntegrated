@@ -126,6 +126,7 @@ export default function QuestionBankPage() {
                 <MenuItem value="">All</MenuItem>
                 <MenuItem value="MCQ">MCQ</MenuItem>
                 <MenuItem value="Subjective">Subjective</MenuItem>
+                <MenuItem value="Coding">Coding</MenuItem>
               </TextField>
             </Stack>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>

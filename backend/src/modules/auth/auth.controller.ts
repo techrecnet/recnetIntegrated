@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import AuthService from './auth.service';
-import { logger } from '../../utils/logger';
+import AuthService from './auth.service.js';
+import { logger } from '../../utils/logger.js';
 
 const getCookieValue = (req: Request, key: string): string | undefined => {
   const cookieHeader = req.headers.cookie;
@@ -123,6 +123,13 @@ export class AuthController {
       logger.error('Login error:', error);
 
       if (error.message.includes('User not found')) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid email or password'
+        });
+      }
+
+      if (error.message.includes('Invalid credentials')) {
         return res.status(401).json({
           success: false,
           message: 'Invalid email or password'

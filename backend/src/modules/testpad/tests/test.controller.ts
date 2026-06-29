@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { Test, Attempt } from '../../../db/index';
-import { logger } from '../../../utils/logger';
-import type { ITokenPayload } from '../../../services/auth.service';
+import { Test, Attempt } from '../../../db/index.js';
+import { logger } from '../../../utils/logger.js';
+import type { ITokenPayload } from '../../../services/auth.service.js';
 
 export interface AuthRequest extends Request {
   user?: ITokenPayload;

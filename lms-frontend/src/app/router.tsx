@@ -45,6 +45,7 @@ import ProfileImagePage from '../features/user/profile/ProfileImagePage'
 import UserHTMLPlayPage from '../features/user/htmlplay/HTMLPlayPage'
 import MentorHome from '../features/mentor/dashboard/MentorHome'
 import StudentDetailsPage from '../features/mentor/dashboard/StudentDetailsPage'
+import CodingPage from '../pages/CodingPage'
 
 export default function AppRouter() {
   return (
@@ -158,8 +159,6 @@ export default function AppRouter() {
           <AdminLayout><QuizzesPage /></AdminLayout>
         </RequireRole>
       } /> */}
-      {/* Question Bank feature not yet implemented in new backend */}
-      {/* 
       <Route path="/admin/questions" element={
         <RequireRole role="admin">
           <AdminLayout><QuestionBankPage /></AdminLayout>
@@ -175,7 +174,6 @@ export default function AppRouter() {
           <AdminLayout><QuestionEditPage /></AdminLayout>
         </RequireRole>
       } />
-      */}
       <Route path="/admin/topics/:id/edit" element={
         <RequireRole role="admin">
           <AdminLayout><TopicEditPage /></AdminLayout>
@@ -230,6 +228,11 @@ export default function AppRouter() {
       <Route path="/app/htmlplay" element={
         <RequireAuth>
           <UserLayout><UserHTMLPlayPage /></UserLayout>
+        </RequireAuth>
+      } />
+      <Route path="/app/coding/:id" element={
+        <RequireAuth>
+          <UserLayout><CodingPage /></UserLayout>
         </RequireAuth>
       } />
 

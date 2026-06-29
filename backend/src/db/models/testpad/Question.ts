@@ -1,10 +1,24 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
+export interface ITestCase {
+  input: string;
+  expectedOutput: string;
+  marks: number;
+  isHidden: boolean;
+}
+
+export interface ICodeTemplate {
+  language: 'c' | 'cpp' | 'java' | 'csharp' | 'javascript' | 'python' | 'sql';
+  headCode: string;
+  bodyCode: string;
+  tailCode: string;
+}
+
 export interface IQuestion extends Document {
   _id: Types.ObjectId;
   title: string;
   description?: string;
-  type: 'mcq' | 'single_word' | 'file_upload';
+  type: 'mcq' | 'single_word' | 'file_upload' | 'coding' | 'web';
   content: string; // Rich text content
   options: Array<{
     _id?: Types.ObjectId;
@@ -21,6 +35,19 @@ export interface IQuestion extends Document {
   course?: string;
   keywords?: string[];
   imageUrl?: string;
+  supportedLanguages?: ICodeTemplate['language'][];
+  codeTemplates?: ICodeTemplate[];
+  webCodeTemplate?: {
+    html: string;
+    css: string;
+    javascript: string;
+  };
+  evaluators?: Array<{
+    description: string;
+    evaluatorCode: string;
+    marks: number;
+  }>;
+  testCases?: ITestCase[]; // For coding questions
   createdBy: Types.ObjectId;
   updatedBy?: Types.ObjectId;
   isPublic: boolean;
@@ -46,7 +73,7 @@ const questionSchema = new Schema<IQuestion>(
     description: String,
     type: {
       type: String,
-      enum: ['mcq', 'single_word', 'file_upload'],
+      enum: ['mcq', 'single_word', 'file_upload', 'coding', 'web'],
       default: 'mcq',
     },
     content: {
@@ -87,6 +114,34 @@ const questionSchema = new Schema<IQuestion>(
     course: String,
     keywords: [String],
     imageUrl: String,
+    supportedLanguages: [{
+      type: String,
+      enum: ['c', 'cpp', 'java', 'csharp', 'javascript', 'python', 'sql'],
+    }],
+    codeTemplates: [
+      {
+        language: {
+          type: String,
+          enum: ['c', 'cpp', 'java', 'csharp', 'javascript', 'python', 'sql'],
+          required: true,
+        },
+        headCode: { type: String, default: '' },
+        bodyCode: { type: String, default: '' },
+        tailCode: { type: String, default: '' },
+      },
+    ],
+    webCodeTemplate: {
+      html: { type: String, default: '' },
+      css: { type: String, default: '' },
+      javascript: { type: String, default: '' },
+    },
+    evaluators: [
+      {
+        description: { type: String, default: '' },
+        evaluatorCode: { type: String, default: '' },
+        marks: { type: Number, default: 0 },
+      },
+    ],
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -113,6 +168,14 @@ const questionSchema = new Schema<IQuestion>(
       type: Schema.Types.ObjectId,
       ref: 'Question',
     },
+    testCases: [
+      {
+        input: { type: String, default: '' },
+        expectedOutput: { type: String, default: '' },
+        marks: { type: Number, default: 0 },
+        isHidden: { type: Boolean, default: false },
+      },
+    ],
     statistics: {
       attempts: {
         type: Number,

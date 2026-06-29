@@ -21,6 +21,7 @@ import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
 import { Loader } from "../../../components/ui/Loader";
+import { Modal } from "../../../components/ui/Modal";
 import type { IQuestion } from "../types";
 
 export const QuestionsPage = () => {
@@ -31,6 +32,8 @@ export const QuestionsPage = () => {
   );
 
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   const headerAliases = useMemo(() => {
     return {
@@ -53,7 +56,7 @@ export const QuestionsPage = () => {
 
   useEffect(() => {
     loadQuestions();
-  }, [filters.searchTerm, filters.course, filters.difficulty, filters.marks, filters.isPublic, currentPage, pageSize]);
+  }, [filters.searchTerm, filters.course, filters.difficulty, filters.type, filters.marks, filters.isPublic, currentPage, pageSize]);
 
   const loadQuestions = async () => {
     dispatch(setLoading(true));
@@ -76,10 +79,11 @@ export const QuestionsPage = () => {
       // Apply client-side filters
       const filtered = result.filter((q) => {
         const matchesCourse = filters.course ? q.course?.toLowerCase().includes(filters.course.toLowerCase()) : true;
+        const matchesType = filters.type ? q.type === filters.type : true;
         const matchesMarks = filters.marks ? q.marks === filters.marks : true;
         const matchesVisibility =
           typeof filters.isPublic === "boolean" ? q.isPublic === filters.isPublic : true;
-        return matchesCourse && matchesMarks && matchesVisibility;
+        return matchesCourse && matchesType && matchesMarks && matchesVisibility;
       });
 
       // Get the total count before pagination
@@ -109,6 +113,19 @@ export const QuestionsPage = () => {
   const handleDelete = async (question: IQuestion) => {
     await questionsService.deleteQuestion(question.id);
     dispatch(deleteQuestion(question.id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(question.id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    await questionsService.bulkDeleteQuestions(Array.from(selectedIds));
+    selectedIds.forEach((id) => dispatch(deleteQuestion(id)));
+    setSelectedIds(new Set());
+    setConfirmBulkDelete(false);
   };
 
   const handleBulkUpload = async (file: File) => {
@@ -293,13 +310,23 @@ export const QuestionsPage = () => {
           >
             📤
           </Button>
+          {selectedIds.size > 0 && (
+            <Button
+              variant="danger"
+              onClick={() => setConfirmBulkDelete(true)}
+              aria-label={`Delete ${selectedIds.size} selected question(s)`}
+              title={`Delete ${selectedIds.size} selected question(s)`}
+              className="px-3"
+            >
+              🗑️ Delete ({selectedIds.size})
+            </Button>
+          )}
           <Button
             onClick={() => navigate("/admin/questions/new")}
             aria-label="Create question"
             title="Create question"
-            className="px-3"
           >
-            ➕
+            + New Question
           </Button>
         </div>
       </div>
@@ -324,6 +351,8 @@ export const QuestionsPage = () => {
           <div className="space-y-6">
             <QuestionsTable
               questions={questions}
+              selectedIds={selectedIds}
+              onSelectionChange={setSelectedIds}
               onEdit={(question) => navigate(`/admin/questions/${question.id}`)}
               onClone={handleClone}
               onDelete={handleDelete}
@@ -373,6 +402,30 @@ export const QuestionsPage = () => {
         onClose={() => setIsBulkUploadOpen(false)}
         onUpload={handleBulkUpload}
       />
+
+      <Modal
+        isOpen={confirmBulkDelete}
+        onClose={() => setConfirmBulkDelete(false)}
+        title="Delete questions"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Are you sure you want to delete <span className="font-semibold text-slate-800">{selectedIds.size}</span> selected question(s)?
+          </p>
+          <p className="text-xs text-slate-500">This action cannot be undone.</p>
+          <div className="flex justify-end gap-3">
+            <Button variant="secondary" onClick={() => setConfirmBulkDelete(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleBulkDelete}
+            >
+              Delete All
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

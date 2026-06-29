@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
@@ -32,6 +32,9 @@ const upload = multer({
   },
 });
 
+// Cast multer middleware to local Express RequestHandler to tolerate duplicated @types/express trees in CI/server installs.
+const uploadSingleAudio = upload.single('audio') as unknown as RequestHandler;
+
 router.post('/bulk', authMiddleware, requireRole('admin'), TopicLibraryController.bulkImport as any);
 router.get('/', TopicLibraryController.list as any);
 router.get('/:id', TopicLibraryController.getById as any);
@@ -39,14 +42,14 @@ router.post(
   '/',
   authMiddleware,
   requireRole('admin'),
-  upload.single('audio'),
+  uploadSingleAudio,
   TopicLibraryController.create as any,
 );
 router.put(
   '/:id',
   authMiddleware,
   requireRole('admin'),
-  upload.single('audio'),
+  uploadSingleAudio,
   TopicLibraryController.update as any,
 );
 router.delete('/:id', authMiddleware, requireRole('admin'), TopicLibraryController.remove as any);

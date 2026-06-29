@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import AuthController from './auth.controller';
-import AuthService from './auth.service';
+import AuthController from './auth.controller.js';
+import AuthService from './auth.service.js';
 
 const router = Router();
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authService } from '@/services/auth.service';
+import { apiConfig } from '@/config/api.config';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -17,16 +18,39 @@ export function LoginPage() {
     setLoading(true);
     setError(null);
 
+    console.log('[TestPad LoginPage] Submit started', {
+      email: formData.email,
+      graphqlUrl: apiConfig.graphqlUrl,
+      hasPassword: Boolean(formData.password)
+    });
+
     try {
       const response = await authService.login(formData);
+      console.log('[TestPad LoginPage] Login response received', {
+        success: response.success,
+        message: response.message,
+        hasAccessToken: Boolean(response.data?.accessToken),
+        userRole: response.data?.user?.role,
+        userEmail: response.data?.user?.email
+      });
+
       if (response.success) {
+        console.log('[TestPad LoginPage] Login successful, redirecting to dashboard');
         navigate('/dashboard');
       } else {
+        console.warn('[TestPad LoginPage] Login failed with API response', {
+          message: response.message
+        });
         setError(response.message || 'Login failed');
       }
     } catch (err: any) {
+      console.error('[TestPad LoginPage] Login request threw an error', {
+        message: err?.message,
+        error: err
+      });
       setError(err.message || 'An error occurred');
     } finally {
+      console.log('[TestPad LoginPage] Submit finished');
       setLoading(false);
     }
   };

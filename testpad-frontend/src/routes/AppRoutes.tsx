@@ -23,6 +23,8 @@ import { TestAttemptPage } from "../features/tests/pages/TestAttemptPage";
 import { TestLaunchPage } from "../features/tests/pages/TestLaunchPage";
 import { ExamEntryPage } from "../features/exam/pages/ExamEntryPage";
 import { ExamQuestionPage } from "../features/exam/pages/ExamQuestionPage";
+import { MyTestsPage } from "../features/tests/pages/MyTestsPage";
+import { StudentTestReportPage } from "../features/reports/pages/StudentTestReportPage";
 import { useAuth } from "../app/hooks";
 import { LmsLoginRedirect } from "./LmsLoginRedirect";
 
@@ -73,6 +75,8 @@ export const AppRoutes = () => {
           <Route element={<StudentLayout />}>
             <Route path="/student" element={<Navigate to="/student/dashboard" replace />} />
             <Route path="/student/dashboard" element={<StudentDashboard />} />
+            <Route path="/student/tests" element={<MyTestsPage />} />
+            <Route path="/student/tests/:testId/report" element={<StudentTestReportPage />} />
             <Route path="/student/tests/attempt/:testId" element={<TestAttemptPage />} />
             <Route path="/student/tests/:testId/attempt" element={<TestAttemptPage />} />
             <Route path="/student/tests/:testId" element={<TestAttemptPage />} />

@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { Institute, Batch, User } from '../../../db/index';
-import { logger } from '../../../utils/logger';
+import { Institute, Batch, User } from '../../../db/index.js';
+import { logger } from '../../../utils/logger.js';
 
 export class InstituteController {
   /**

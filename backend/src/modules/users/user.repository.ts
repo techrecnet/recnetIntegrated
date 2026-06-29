@@ -1,5 +1,5 @@
-import { User, type IUser } from '../../db/models/lms/User';
-import { logger } from '../../utils/logger';
+import { User, type IUser } from '../../db/models/lms/User.js';
+import { logger } from '../../utils/logger.js';
 
 export class UserRepository {
   /**

@@ -5,6 +5,7 @@ import { appConfig } from "../../../config/app.config";
 import type {
   IAdminDashboard,
   ILiveTestMonitor,
+  IStudentAttemptReport,
   IStudentDashboard,
   IStudentTestReport,
   ITestAttemptSummary,
@@ -54,6 +55,49 @@ export const GET_STUDENT_TEST_REPORT = gql`
     getStudentTestReport(testId: $testId, studentId: $studentId) {
       testId
       studentId
+      totalMarks
+      scoreObtained
+      percentage
+      timeTakenSeconds
+      correct
+      wrong
+      unattempted
+      sectionPerformance {
+        sectionId
+        sectionTitle
+        totalQuestions
+        attempted
+        correct
+        wrong
+        unattempted
+        scoreObtained
+        totalMarks
+        percentage
+        timeTakenSeconds
+      }
+      questionStats {
+        questionId
+        title
+        sectionId
+        sectionTitle
+        attempts
+        correct
+        wrong
+        unattempted
+      }
+    }
+  }
+`;
+
+export const GET_STUDENT_ATTEMPT_REPORTS = gql`
+  query GetStudentAttemptReports($testId: ID!, $studentId: ID!) {
+    getStudentAttemptReports(testId: $testId, studentId: $studentId) {
+      attemptId
+      testId
+      studentId
+      status
+      startedAt
+      submittedAt
       totalMarks
       scoreObtained
       percentage
@@ -227,6 +271,15 @@ export const reportsService = {
     return data.getStudentTestReport as IStudentTestReport;
   },
 
+  async getStudentAttemptReports(testId: string, studentId: string): Promise<IStudentAttemptReport[]> {
+    const { data } = await apolloClient.query({
+      query: GET_STUDENT_ATTEMPT_REPORTS,
+      variables: { testId, studentId },
+      fetchPolicy: "network-only"
+    });
+    return data.getStudentAttemptReports as IStudentAttemptReport[];
+  },
+
   async getStudentDashboard(studentId: string): Promise<IStudentDashboard> {
     const { data } = await apolloClient.query({
       query: GET_STUDENT_DASHBOARD,
@@ -265,6 +318,7 @@ export const reportsService = {
   async exportTestReport(testId: string): Promise<void> {
     const { token } = store.getState().auth;
     const response = await fetch(`${appConfig.apiBaseUrl}/reports/test/${testId}/export`, {
+      credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined
     });
 
@@ -281,5 +335,27 @@ export const reportsService = {
     link.click();
     link.remove();
     window.URL.revokeObjectURL(url);
+  },
+
+  async grantStudentReattempt(testId: string, studentId: string): Promise<void> {
+    await apolloClient.mutate({
+      mutation: gql`
+        mutation GrantStudentReattempt($testId: ID!, $studentId: ID!) {
+          grantStudentReattempt(testId: $testId, studentId: $studentId)
+        }
+      `,
+      variables: { testId, studentId }
+    });
+  },
+
+  async grantStudentExtraTime(testId: string, studentId: string, extraMinutes: number): Promise<void> {
+    await apolloClient.mutate({
+      mutation: gql`
+        mutation GrantStudentExtraTime($testId: ID!, $studentId: ID!, $extraMinutes: Int!) {
+          grantStudentExtraTime(testId: $testId, studentId: $studentId, extraMinutes: $extraMinutes)
+        }
+      `,
+      variables: { testId, studentId, extraMinutes }
+    });
   }
 };

@@ -1,4 +1,4 @@
-import { appConfig } from "../config/app.config";
+import { apiConfig } from "../config/api.config";
 
 export interface AuthPayload {
   user: {
@@ -20,18 +20,44 @@ export interface AuthResponse {
 }
 
 const graphqlRequest = async <T>(query: string, variables: Record<string, any>) => {
-  const response = await fetch(appConfig.graphqlUrl, {
+  const token = localStorage.getItem("accessToken");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json"
+  };
+
+  console.log('[TestPad AuthService] Sending GraphQL request', {
+    url: apiConfig.graphqlUrl,
+    hasToken: Boolean(token),
+    variables: {
+      ...variables,
+      password: variables.password ? '[REDACTED]' : undefined
+    }
+  });
+
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(apiConfig.graphqlUrl, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
+    headers,
+    credentials: "include",
     body: JSON.stringify({ query, variables })
+  });
+
+  console.log('[TestPad AuthService] Received HTTP response', {
+    url: response.url,
+    status: response.status,
+    ok: response.ok
   });
 
   const payload = await response.json();
 
+  console.log('[TestPad AuthService] Received GraphQL payload', payload);
+
   if (payload?.errors?.length) {
     const message = payload.errors[0]?.message || "Request failed";
+    console.error('[TestPad AuthService] GraphQL returned errors', payload.errors);
     throw new Error(message);
   }
 
@@ -52,6 +78,12 @@ export const authService = {
         pwd = credentials.password;
       }
 
+      console.log('[TestPad AuthService] Login called', {
+        email,
+        graphqlUrl: apiConfig.graphqlUrl,
+        hasPassword: Boolean(pwd)
+      });
+
       const data = await graphqlRequest<{ login: AuthPayload }>(
         `mutation Login($email: String!, $password: String!) {
           login(email: $email, password: $password) {
@@ -71,6 +103,12 @@ export const authService = {
       );
 
       const payload = data.login;
+      console.log('[TestPad AuthService] Login mutation succeeded', {
+        userEmail: payload.user?.email,
+        userRole: payload.user?.role,
+        hasAccessToken: Boolean(payload.accessToken),
+        hasRefreshToken: Boolean(payload.refreshToken)
+      });
       
       // Store tokens
       localStorage.setItem('accessToken', payload.accessToken);
@@ -81,6 +119,7 @@ export const authService = {
         data: payload
       };
     } catch (error) {
+      console.error('[TestPad AuthService] Login mutation failed', error);
       return { 
         success: false, 
         message: error instanceof Error ? error.message : 'Login failed' 

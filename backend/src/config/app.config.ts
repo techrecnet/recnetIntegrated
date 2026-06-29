@@ -23,8 +23,8 @@ requiredEnvVars.forEach((envVar) => {
 export const appConfig = {
   // Server
   nodeEnv: process.env.NODE_ENV || 'development',
-  serverPort: parseInt(process.env.SERVER_PORT || '4000', 10),
-  baseAppUrl: process.env.BASE_APP_URL || 'http://localhost:4000',
+  serverPort: parseInt(process.env.SERVER_PORT || '7001', 10),
+  baseAppUrl: process.env.BASE_APP_URL || 'http://localhost:7001',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   isDevelopment: process.env.NODE_ENV === 'development',
   isProduction: process.env.NODE_ENV === 'production',
@@ -32,7 +32,7 @@ export const appConfig = {
   // Database
   database: {
     type: (process.env.DATABASE_TYPE || 'mongodb') as 'mongodb' | 'postgresql',
-    mongodbUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/exam_management',
+    mongodbUri: 'mongodb+srv://baljeetmatta_db_user:Password4001@cluster0.jbjd8fy.mongodb.net/ELMS',
     postgresUrl: process.env.DATABASE_URL || '',
   },
 
@@ -64,7 +64,9 @@ export const appConfig = {
 
   // File Upload
   upload: {
-    path: process.env.UPLOAD_PATH || path.join(__dirname, '../../uploads'),
+    path: process.env.UPLOAD_PATH
+      ? path.resolve(process.env.UPLOAD_PATH)
+      : path.resolve(process.cwd(), 'uploads'),
     maxFileSize: parseInt(process.env.MAX_FILE_SIZE || '5242880', 10), // 5MB
     allowedMimes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
   },

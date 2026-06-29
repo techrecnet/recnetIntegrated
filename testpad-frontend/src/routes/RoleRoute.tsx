@@ -8,9 +8,14 @@ interface RoleRouteProps {
 }
 
 export const RoleRoute = ({ allowed, redirectTo = "/auth-redirect" }: RoleRouteProps) => {
-  const { role } = useAuth();
+  const { role, isAuthenticated } = useAuth();
 
-  if (!role || !allowed.includes(role)) {
+  // Don't render anything while authentication is still being determined
+  if (isAuthenticated === undefined || role === undefined) {
+    return null;
+  }
+
+  if (!isAuthenticated || !role || !allowed.includes(role)) {
     return <Navigate to={redirectTo} replace />;
   }
 

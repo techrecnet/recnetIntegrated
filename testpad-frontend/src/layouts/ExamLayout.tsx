@@ -1,7 +1,9 @@
 import { Outlet, useParams } from "react-router-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
+  hydrateQuestion,
+  pauseQuestionAttempt,
   recordFullscreenExit,
   setSections,
   setTestDuration,
@@ -9,18 +11,12 @@ import {
   setTimerRemaining,
   submitExam
 } from "../features/exam/slice";
-import { ExamTopBar } from "../features/exam/components/ExamTopBar";
 import { examService } from "../features/exam/services/exam.service";
 import { testsService } from "../features/tests/services/tests.service";
+import { questionsService } from "../features/questions/services/questions.service";
 import { socketService, type TestUpdatePayload } from "../services/socket.service";
 import { useToast } from "../components/ui/Toast";
 import { applyPoolSelection } from "../features/exam/utils/pool";
-
-const formatTime = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-};
 
 export const ExamLayout = () => {
   const { testId } = useParams();
@@ -31,11 +27,14 @@ export const ExamLayout = () => {
     studentInfo,
     sections,
     currentSectionId,
+    currentQuestionId,
     testTimer,
     testSubmitted,
     questionAttempts,
     answers
   } = useAppSelector((state) => state.exam);
+  const warningToastShownRef = useRef<{ fiveMin: boolean; twoMin: boolean }>({ fiveMin: false, twoMin: false });
+  const warningCycleKeyRef = useRef<string>("");
   const authUser = useAppSelector((state) => state.auth.user);
   const [fullscreenBlocked, setFullscreenBlocked] = useState(false);
   const { addToast } = useToast();
@@ -65,6 +64,58 @@ export const ExamLayout = () => {
         }
 
         addToast("Exam duration updated.", "info");
+      }
+
+      if (payload.type === "extra-time-granted") {
+        if (payload.studentId) {
+          if (!authUser?.id || payload.studentId !== authUser.id) return;
+        }
+        if (payload.attemptId && attemptId && payload.attemptId !== attemptId) return;
+
+        const extraMinutes = Number(payload.extraMinutes ?? 0);
+        const currentDurationMinutes = Number(testInfo?.durationMinutes ?? 0);
+        const nextDurationSeconds = Number(payload.totalDurationSeconds ?? 0);
+        const nextDurationMinutes = nextDurationSeconds > 0
+          ? Math.ceil(nextDurationSeconds / 60)
+          : Math.max(0, currentDurationMinutes + extraMinutes);
+
+        if (nextDurationMinutes > 0) {
+          dispatch(setTestDuration(nextDurationMinutes));
+        }
+
+        const timer = testTimerRef.current;
+        if (timer.status === "running" && timer.startedAt) {
+          const elapsed = Math.max(0, Math.floor((Date.now() - new Date(timer.startedAt).getTime()) / 1000));
+          const baselineSeconds = nextDurationSeconds > 0 ? nextDurationSeconds : nextDurationMinutes * 60;
+          const nextRemaining = Math.max(0, baselineSeconds - elapsed);
+          dispatch(setTimerRemaining(nextRemaining));
+        }
+
+        addToast("Extra time granted. Timer updated.", "info");
+      }
+
+      if (payload.type === "questions-updated" && payload.questionId) {
+        // A specific question's content was updated — re-hydrate it
+        try {
+          const q = await questionsService.getQuestionById(payload.questionId);
+          if (q) {
+            dispatch(hydrateQuestion({
+              questionId: payload.questionId,
+              title: q.title,
+              content: q.content,
+              type: q.type,
+              marks: q.marks,
+              options: (q.options ?? []).map((o) => ({ id: o.id ?? o.label, label: o.label, text: o.value, isCorrect: o.isCorrect })),
+              codeTemplates: q.codeTemplates,
+              webCodeTemplate: q.webCodeTemplate,
+              evaluators: q.evaluators
+            }));
+          }
+          addToast("A question has been updated by the admin.", "info");
+        } catch {
+          addToast("Unable to refresh question data.", "error");
+        }
+        return;
       }
 
       if (payload.type === "questions-updated" || payload.type === "security-updated") {
@@ -122,7 +173,7 @@ export const ExamLayout = () => {
       unsubscribe?.();
       socketService.leaveTest(testId);
     };
-  }, [addToast, dispatch, testId]);
+  }, [addToast, attemptId, authUser?.id, dispatch, testId, testInfo?.durationMinutes]);
 
   useEffect(() => {
     if (testTimer.status !== "running" || testSubmitted) return;
@@ -130,14 +181,30 @@ export const ExamLayout = () => {
 
     const startedAtMs = new Date(testTimer.startedAt).getTime();
     const totalSeconds = Math.max(0, Math.floor(testInfo.durationMinutes * 60));
+    const cycleKey = `${testTimer.startedAt}-${totalSeconds}`;
+    if (warningCycleKeyRef.current !== cycleKey) {
+      warningCycleKeyRef.current = cycleKey;
+      warningToastShownRef.current = { fiveMin: false, twoMin: false };
+    }
 
     const updateRemaining = () => {
       const elapsed = Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000));
       const remaining = Math.max(0, totalSeconds - elapsed);
       dispatch(setTimerRemaining(remaining));
+
+      // Show low-time warning toasts (only once each)
+      if (remaining <= 300 && !warningToastShownRef.current.fiveMin) {
+        warningToastShownRef.current.fiveMin = true;
+        addToast("5 minutes remaining - your test will be auto-submitted when time runs out.", "warning");
+      }
+      if (remaining <= 120 && !warningToastShownRef.current.twoMin) {
+        warningToastShownRef.current.twoMin = true;
+        addToast("2 minutes remaining - please review and submit soon.", "warning");
+      }
     };
 
     updateRemaining();
+    
     const tick = setInterval(updateRemaining, 1000);
 
     const handleVisibility = () => {
@@ -151,7 +218,7 @@ export const ExamLayout = () => {
       clearInterval(tick);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [dispatch, testInfo?.durationMinutes, testSubmitted, testTimer.startedAt, testTimer.status]);
+  }, [addToast, dispatch, testInfo?.durationMinutes, testSubmitted, testTimer.startedAt, testTimer.status]);
 
   useEffect(() => {
     if (!testInfo?.fullscreenRequired) return;
@@ -205,11 +272,21 @@ export const ExamLayout = () => {
   useEffect(() => {
     if (testTimer.status !== "ended" || testSubmitted) return;
     const endedAt = new Date().toISOString();
+
+    // Pause the currently active question attempt before auto-submitting
+    if (currentQuestionId) {
+      dispatch(pauseQuestionAttempt({ questionId: currentQuestionId, timestamp: endedAt }));
+    }
+
     const startedAt = testTimer.startedAt ? new Date(testTimer.startedAt).getTime() : null;
     const totalTimeSpentSeconds = startedAt
       ? Math.max(0, Math.floor((new Date(endedAt).getTime() - startedAt) / 1000))
       : 0;
+
+    addToast("Time's up! Your exam has been auto-submitted.", "info");
     dispatch(submitExam({ endedAt, totalTimeSpentSeconds }));
+    
+    // Submit exam summary with error handling
     examService.submitExamSummary({
       attemptId,
       testId: testInfo?.id,
@@ -217,43 +294,28 @@ export const ExamLayout = () => {
       questionAttempts,
       answers,
       sections
+    }).catch((error) => {
+      console.error("Auto-submission failed:", error);
+      addToast("Auto-submission encountered an error. Please contact support.", "error");
     });
-  }, [attemptId, dispatch, testInfo?.id, testTimer.startedAt, testTimer.status, testSubmitted, questionAttempts, answers, sections]);
-
-  const sectionTitle = useMemo(() => {
-    if (!currentSectionId) return "";
-    return sections.find((section) => section.id === currentSectionId)?.title || "";
-  }, [sections, currentSectionId]);
-
-  const timeLabel = useMemo(() => {
-    if (testTimer.status === "running") return formatTime(testTimer.remainingSeconds);
-    if (testTimer.status === "ended") return "Ended";
-    return "Not started";
-  }, [testTimer]);
+  }, [addToast, attemptId, currentQuestionId, dispatch, testInfo?.id, testTimer.startedAt, testTimer.status, testSubmitted, questionAttempts, answers, sections]);
 
   return (
     <div
-      className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 text-slate-900"
+      className="h-screen max-h-screen overflow-hidden bg-gradient-to-br from-slate-50 via-white to-slate-100 text-slate-900"
       style={{ fontFamily: '"Space Grotesk", sans-serif' }}
     >
       <style>{
         "@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;700&family=Space+Grotesk:wght@400;500;600&display=swap');"
       }</style>
-      <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-6 sm:px-6">
-        <ExamTopBar
-          testTitle={testInfo?.title || "Exam"}
-          sectionTitle={sectionTitle}
-          timeLabel={timeLabel}
-          studentName={studentInfo?.name || "Student"}
-          rollNumber={studentInfo?.rollNumber || "N/A"}
-        />
-        <main className="flex-1 py-6">
+      <div className="mx-auto flex h-screen max-h-screen w-full flex-col">
+        <main className="flex-1 min-h-0 overflow-hidden">
           <Outlet />
         </main>
-        <footer className="mt-auto flex items-center justify-between rounded-2xl border border-slate-200 bg-white/70 px-4 py-3 text-xs text-slate-500 shadow-sm">
+        {/* <footer className="mt-auto flex items-center justify-between rounded-2xl border border-slate-200 bg-white/70 px-4 py-3 text-xs text-slate-500 shadow-sm">
           <span>Exam mode active</span>
           <span>Do not refresh during the attempt</span>
-        </footer>
+        </footer> */}
       </div>
 
       {testInfo?.fullscreenRequired && fullscreenBlocked ? (

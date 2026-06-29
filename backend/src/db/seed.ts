@@ -15,7 +15,7 @@ interface SeedUser {
 
 const dummyUsers: SeedUser[] = [
   {
-    email: 'admin@example.com',
+    email: 'admin@recnet.com',
     password: 'admin123',
     firstName: 'Admin',
     lastName: 'User',
@@ -61,12 +61,10 @@ export async function seedDatabase(): Promise<void> {
       const existingUser = await User.findOne({ email: userData.email });
 
       if (!existingUser) {
-        const hashedPassword = await authService.hashPassword(userData.password);
-
         await User.create({
           email: userData.email,
           rollNumber: userData.rollNumber,
-          password: hashedPassword,
+          password: userData.password,
           firstName: userData.firstName,
           lastName: userData.lastName,
           phone: userData.phone,

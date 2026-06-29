@@ -74,19 +74,38 @@ export function rateLimit(maxRequests: number = 100, windowMs: number = 15 * 60 
   const requests = new Map<string, { count: number; resetTime: number }>();
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const key = req.ip || 'unknown';
     const now = Date.now();
+    const authHeader = req.headers.authorization;
+    let key = req.ip || 'unknown';
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      const payload = authService.verifyAccessToken(token);
+      if (payload?.userId) {
+        key = `user:${payload.userId}`;
+      }
+    }
+
     const userRequests = requests.get(key);
 
     if (!userRequests || now > userRequests.resetTime) {
       requests.set(key, { count: 1, resetTime: now + windowMs });
+      res.setHeader('X-RateLimit-Limit', String(maxRequests));
+      res.setHeader('X-RateLimit-Remaining', String(maxRequests - 1));
+      res.setHeader('X-RateLimit-Reset', String(Math.ceil((now + windowMs) / 1000)));
       next();
       return;
     }
 
     userRequests.count++;
 
+    res.setHeader('X-RateLimit-Limit', String(maxRequests));
+    res.setHeader('X-RateLimit-Remaining', String(Math.max(0, maxRequests - userRequests.count)));
+    res.setHeader('X-RateLimit-Reset', String(Math.ceil(userRequests.resetTime / 1000)));
+
     if (userRequests.count > maxRequests) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((userRequests.resetTime - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
       res.status(429).json({ error: 'Too many requests' });
       return;
     }

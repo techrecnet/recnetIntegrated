@@ -1,5 +1,5 @@
-import { Question, type IQuestion } from '../../db/models/testpad/Question';
-import { logger } from '../../utils/logger';
+import { Question, type IQuestion } from '../../db/models/testpad/Question.js';
+import { logger } from '../../utils/logger.js';
 
 export class QuestionRepository {
   async create(questionData: Partial<IQuestion>): Promise<IQuestion> {

@@ -1,7 +1,6 @@
 import { connectDatabase, disconnectDatabase } from '../db/connection.js';
 import { User } from '../db/models/lms/User.js';
 import { logger } from '../utils/logger.js';
-import bcrypt from 'bcryptjs';
 
 /**
  * Simple Admin Creation Script (Non-interactive)
@@ -31,8 +30,8 @@ async function createAdminSimple() {
       
       // Force update if FORCE_UPDATE=true
       if (process.env.FORCE_UPDATE === 'true') {
-        const salt = await bcrypt.genSalt(10);
-        existingAdmin.password = await bcrypt.hash(ADMIN_CREDENTIALS.password, salt);
+        // Assign plain password so model pre-save hook hashes it exactly once.
+        existingAdmin.password = ADMIN_CREDENTIALS.password;
         existingAdmin.isActive = true;
         existingAdmin.isDeleted = false;
         existingAdmin.role = 'admin';
@@ -42,14 +41,11 @@ async function createAdminSimple() {
         logger.info('💡 Use FORCE_UPDATE=true to update existing admin');
       }
     } else {
-      // Hash password
-      const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash(ADMIN_CREDENTIALS.password, salt);
-
       // Create new admin
       const admin = await User.create({
         email: ADMIN_CREDENTIALS.email,
-        password: hashedPassword,
+        // Pass plain password; User pre-save hook performs hashing.
+        password: ADMIN_CREDENTIALS.password,
         firstName: ADMIN_CREDENTIALS.firstName,
         lastName: ADMIN_CREDENTIALS.lastName,
         phone: ADMIN_CREDENTIALS.phone,

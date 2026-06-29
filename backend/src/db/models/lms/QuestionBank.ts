@@ -9,13 +9,15 @@ export interface IQuestion extends Document {
   courseId: Schema.Types.ObjectId;
   title: string;
   description?: string;
-  type: 'MCQ' | 'Subjective';
+  type: 'MCQ' | 'Subjective' | 'Coding';
   level: 'easy' | 'medium' | 'hard';
   keywords?: string[];
   explanation?: string;
   options?: IOption[];
   sampleAnswer?: string;
   marks?: number;
+  supportedLanguages?: ('c' | 'cpp' | 'java' | 'csharp' | 'javascript' | 'python' | 'sql')[];
+  codingProblemId?: Schema.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,8 +33,12 @@ const questionBankSchema = new Schema<IQuestion>(
     description: String,
     type: {
       type: String,
-      enum: ['MCQ', 'Subjective'],
+      enum: ['MCQ', 'Subjective', 'Coding'],
       required: true
+    },
+    codingProblemId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CodingProblem'
     },
     level: {
       type: String,
@@ -48,7 +54,11 @@ const questionBankSchema = new Schema<IQuestion>(
       }
     ],
     sampleAnswer: String,
-    marks: Number
+    marks: Number,
+    supportedLanguages: [{
+      type: String,
+      enum: ['c', 'cpp', 'java', 'csharp', 'javascript', 'python', 'sql']
+    }]
   },
   { timestamps: true }
 );

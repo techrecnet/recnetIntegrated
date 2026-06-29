@@ -1,9 +1,9 @@
-import { User, type IUser } from '../../db/models/lms/User';
-import { authService } from '../../services/auth.service';
-import { emailService } from '../../services/email.service';
-import { userRepository } from './user.repository';
-import { logger } from '../../utils/logger';
-import { appConfig } from '../../config/app.config';
+import { User, type IUser } from '../../db/models/lms/User.js';
+import { authService } from '../../services/auth.service.js';
+import { emailService } from '../../services/email.service.js';
+import { userRepository } from './user.repository.js';
+import { logger } from '../../utils/logger.js';
+import { appConfig } from '../../config/app.config.js';
 import { Types } from 'mongoose';
 import crypto from 'crypto';
 
@@ -19,11 +19,9 @@ export class UserService {
         throw new Error('User already exists');
       }
 
-      const hashedPassword = await authService.hashPassword(password);
-
       const user = await userRepository.create({
         email,
-        password: hashedPassword,
+        password,
         firstName,
         lastName,
         role,
@@ -42,12 +40,11 @@ export class UserService {
   async createUser(userData: Partial<IUser>, createdBy: string): Promise<IUser> {
     try {
       const tempPassword = crypto.randomBytes(8).toString('hex');
-      const hashedPassword = await authService.hashPassword(tempPassword);
       const createdByObjectId = new Types.ObjectId(createdBy);
 
       const user = await userRepository.create({
         ...userData,
-        password: hashedPassword,
+        password: tempPassword,
         createdBy: createdByObjectId,
       });
 
@@ -133,8 +130,7 @@ export class UserService {
         throw new Error('Invalid current password');
       }
 
-      const hashedPassword = await authService.hashPassword(newPassword);
-      user.password = hashedPassword;
+      user.password = newPassword;
       await user.save();
 
       return true;

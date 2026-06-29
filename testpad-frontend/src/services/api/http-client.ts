@@ -50,16 +50,29 @@ class HttpClient {
       console.log('Test launch page detected, skipping LMS redirect');
       return;
     }
+
+    // Don't redirect when already on testpad login page
+    if (window.location.pathname === '/login') {
+      return;
+    }
     
     const currentUrl = window.location.href;
     window.location.href = getLoginRedirectUrl(currentUrl);
   }
 
   /**
-   * Make HTTP request
+   * Sleep for a given number of milliseconds (used for retry backoff)
    */
-  private async request<T>(config: RequestConfig): Promise<T> {
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Make HTTP request with exponential backoff retry logic for 429 errors
+   */
+  private async request<T>(config: RequestConfig, retryCount = 0): Promise<T> {
     const { method, url, data, params, headers = {} } = config;
+    const MAX_RETRIES = 3;
 
     // Build URL with query params
     let fullUrl = `${this.baseUrl}${url}`;
@@ -91,6 +104,18 @@ class HttpClient {
 
       const json = await response.json();
 
+      // Handle rate limiting (429) with exponential backoff
+      if (response.status === 429) {
+        if (retryCount < MAX_RETRIES) {
+          const delayMs = Math.pow(2, retryCount) * 1000; // 1s, 2s, 4s
+          console.warn(`[HttpClient] Rate limited (429), retrying after ${delayMs}ms (attempt ${retryCount + 1}/${MAX_RETRIES})`);
+          await this.sleep(delayMs);
+          return this.request(config, retryCount + 1);
+        } else {
+          throw new Error('Rate limit exceeded - max retries reached');
+        }
+      }
+
       // Handle token expiry
       if (response.status === 401) {
         // Try to refresh token
@@ -121,6 +146,12 @@ class HttpClient {
         // Clear auth and redirect to login
         this.clearAuth();
         this.redirectToLmsLogin();
+        
+        // For test pages that don't redirect, return a specific error that can be handled gracefully
+        if (window.location.pathname.startsWith('/test/')) {
+          throw new Error('SESSION_EXPIRED_NO_REDIRECT');
+        }
+        
         throw new Error('Session expired');
       }
 

@@ -28,7 +28,9 @@ const defaultDraft: ITestDraft = {
     gracePeriodMinutes: 5,
     autoSubmit: false,
     shuffleQuestions: false,
-    showMarksInstant: false
+    showMarksInstant: false,
+    maxFullscreenViolations: 3,
+    maxTabSwitchViolations: 5
   }
 };
 

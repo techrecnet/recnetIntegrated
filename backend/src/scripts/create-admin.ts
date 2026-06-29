@@ -12,10 +12,10 @@ interface AdminData {
 }
 
 const ADMIN_DATA: AdminData = {
-  email: 'student@recnet.com',
-  password: 'Student@123',
-  firstName: 'Student',
-  lastName: 'renet',
+  email: 'admin@recnet.com',
+  password: 'Admin@123',
+  firstName: 'Admin',
+  lastName: 'Recnet',
   phone: '+91-9999999999',
 };
 

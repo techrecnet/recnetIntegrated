@@ -54,8 +54,9 @@ export const examSlice = createSlice({
     setTimerRemaining: (state, action: PayloadAction<number>) => {
       if (state.testTimer.status !== "running") return;
       state.testTimer.remainingSeconds = Math.max(0, action.payload);
-      if (state.testTimer.remainingSeconds === 0) {
+      if (state.testTimer.remainingSeconds <= 0) {
         state.testTimer.status = "ended";
+        state.testTimer.remainingSeconds = 0;
       }
     },
     setStudentInfo: (state, action: PayloadAction<ExamStudentInfo>) => {
@@ -169,6 +170,10 @@ export const examSlice = createSlice({
       attempt.totalTimeSpentSeconds = attempt.accumulatedTimeSeconds;
       state.questionAttempts[questionId] = attempt;
 
+      if (finalAnswer) {
+        state.answers = { ...state.answers, [questionId]: finalAnswer as string };
+      }
+
       if (!state.submittedQuestions.includes(questionId)) {
         state.submittedQuestions = [...state.submittedQuestions, questionId];
       }
@@ -217,6 +222,22 @@ export const examSlice = createSlice({
         type?: string;
         marks?: number;
         options?: ExamQuestionOption[];
+        codeTemplates?: Array<{
+          language: string;
+          headCode: string;
+          bodyCode: string;
+          tailCode: string;
+        }>;
+        webCodeTemplate?: {
+          html: string;
+          css: string;
+          javascript: string;
+        };
+        evaluators?: Array<{
+          description: string;
+          evaluatorCode: string;
+          marks: number;
+        }>;
       }>
     ) => {
       state.sections = state.sections.map((section) => ({
@@ -229,7 +250,10 @@ export const examSlice = createSlice({
                 content: action.payload.content ?? question.content,
                 type: action.payload.type ?? question.type,
                 marks: action.payload.marks ?? question.marks,
-                options: action.payload.options ?? question.options
+                options: action.payload.options ?? question.options,
+                codeTemplates: action.payload.codeTemplates ?? question.codeTemplates,
+                webCodeTemplate: action.payload.webCodeTemplate ?? question.webCodeTemplate,
+                evaluators: action.payload.evaluators ?? question.evaluators
               }
             : question
         )

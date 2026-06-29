@@ -41,6 +41,8 @@ export interface IAttempt extends Document {
     timestamp: Date;
     details?: string;
   }>;
+  reattemptGranted: boolean;
+  extraTimeGrantedMinutes: number;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -147,6 +149,14 @@ const attemptSchema = new Schema<IAttempt>(
         details: String,
       },
     ],
+    reattemptGranted: {
+      type: Boolean,
+      default: false,
+    },
+    extraTimeGrantedMinutes: {
+      type: Number,
+      default: 0,
+    },
     isDeleted: {
       type: Boolean,
       default: false,

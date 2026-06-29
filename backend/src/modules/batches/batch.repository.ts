@@ -1,5 +1,5 @@
-import { Batch, type IBatch } from '../../db/models/lms/Batch';
-import { logger } from '../../utils/logger';
+import { Batch, type IBatch } from '../../db/models/lms/Batch.js';
+import { logger } from '../../utils/logger.js';
 
 export class BatchRepository {
   async create(batchData: Partial<IBatch>): Promise<IBatch> {

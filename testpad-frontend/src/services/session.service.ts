@@ -46,9 +46,22 @@ class SessionService {
         return response.data || null;
       }
       return null;
-    } catch (error) {
+    } catch (error: any) {
+      // Don't log rate limiting errors as aggressively - they'll be retried
+      if (error.message?.includes('Rate limit exceeded')) {
+        console.debug('Session service: Rate limited, abandoning auth check');
+        return null;
+      }
+      
       console.error('Failed to fetch current user:', error);
-      return null;
+      
+      // Handle session expired without redirect (for test pages)
+      if (error.message === 'SESSION_EXPIRED_NO_REDIRECT') {
+        console.log('Session expired on test page, user needs to login');
+        return null;
+      }
+      
+      throw error;
     }
   }
 

@@ -17,5 +17,14 @@ export default defineConfig({
       "@types": path.resolve(__dirname, "src/types"),
       "@utils": path.resolve(__dirname, "src/utils")
     }
+  },
+  server: {
+    proxy: {
+      "/lms-api": {
+        target: "http://localhost:7001",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/lms-api/, "")
+      }
+    }
   }
 });

@@ -6,14 +6,39 @@ import { QuestionPreviewModal } from "./QuestionPreviewModal";
 
 interface QuestionsTableProps {
   questions: IQuestion[];
+  selectedIds: Set<string>;
+  onSelectionChange: (ids: Set<string>) => void;
   onEdit: (question: IQuestion) => void;
   onClone: (question: IQuestion) => void;
   onDelete: (question: IQuestion) => void;
 }
 
-export const QuestionsTable = ({ questions, onEdit, onClone, onDelete }: QuestionsTableProps) => {
+export const QuestionsTable = ({ questions, selectedIds, onSelectionChange, onEdit, onClone, onDelete }: QuestionsTableProps) => {
   const [confirmQuestion, setConfirmQuestion] = useState<IQuestion | null>(null);
   const [previewQuestionId, setPreviewQuestionId] = useState<string | null>(null);
+  const selectAllCheckboxRef = (el: HTMLInputElement | null) => {
+    if (el && questions.length > 0) {
+      el.indeterminate = selectedIds.size > 0 && selectedIds.size < questions.length;
+    }
+  };
+
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      onSelectionChange(new Set(questions.map(q => q.id)));
+    } else {
+      onSelectionChange(new Set());
+    }
+  };
+
+  const handleSelectOne = (questionId: string) => {
+    const newSelection = new Set(selectedIds);
+    if (newSelection.has(questionId)) {
+      newSelection.delete(questionId);
+    } else {
+      newSelection.add(questionId);
+    }
+    onSelectionChange(newSelection);
+  };
 
   return (
     <>
@@ -22,6 +47,15 @@ export const QuestionsTable = ({ questions, onEdit, onClone, onDelete }: Questio
           <table className="w-full text-left text-sm" style={{ tableLayout: 'fixed' }}>
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
+                <th className="px-4 py-3 w-12">
+                  <input
+                    ref={selectAllCheckboxRef}
+                    type="checkbox"
+                    checked={questions.length > 0 && selectedIds.size === questions.length}
+                    onChange={handleSelectAll}
+                    className="cursor-pointer"
+                  />
+                </th>
                 <th className="px-6 py-3 text-xs font-semibold uppercase text-slate-600">Title</th>
                 <th className="px-6 py-3 text-xs font-semibold uppercase text-slate-600">Course</th>
                 <th className="px-6 py-3 text-xs font-semibold uppercase text-slate-600">Marks</th>
@@ -32,7 +66,7 @@ export const QuestionsTable = ({ questions, onEdit, onClone, onDelete }: Questio
             <tbody className="divide-y divide-slate-100">
               {questions.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-10 text-center text-sm text-slate-500">
+                  <td colSpan={6} className="px-6 py-10 text-center text-sm text-slate-500">
                     No questions found
                   </td>
                 </tr>
@@ -42,8 +76,16 @@ export const QuestionsTable = ({ questions, onEdit, onClone, onDelete }: Questio
                     key={question.id}
                     className={`transition hover:bg-slate-50 ${
                       index % 2 === 0 ? "bg-white" : "bg-slate-50/60"
-                    }`}
+                    } ${selectedIds.has(question.id) ? "bg-blue-50" : ""}`}
                   >
+                    <td className="px-4 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(question.id)}
+                        onChange={() => handleSelectOne(question.id)}
+                        className="cursor-pointer"
+                      />
+                    </td>
                     <td className="px-6 py-4">
                       <button
                         type="button"

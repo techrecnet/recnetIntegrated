@@ -1,5 +1,5 @@
-import { Attempt, type IAttempt } from '../../db/models/testpad/Attempt';
-import { logger } from '../../utils/logger';
+import { Attempt, type IAttempt } from '../../db/models/testpad/Attempt.js';
+import { logger } from '../../utils/logger.js';
 
 export class AttemptRepository {
   async create(attemptData: Partial<IAttempt>): Promise<IAttempt> {

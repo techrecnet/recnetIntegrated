@@ -1,4 +1,4 @@
-import type { IQuestionFilters, QuestionDifficulty } from "../types";
+import type { IQuestionFilters, QuestionDifficulty, QuestionType } from "../types";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
 
@@ -19,6 +19,18 @@ export const FiltersSidebar = ({ filters, onChange }: FiltersSidebarProps) => {
         placeholder="e.g. DSA"
         value={filters.course || ""}
         onChange={(e) => onChange({ ...filters, course: e.target.value })}
+      />
+      <Select
+        label="Type"
+        value={(filters.type as QuestionType) || ""}
+        onChange={(e) => onChange({ ...filters, type: e.target.value as QuestionType })}
+        options={[
+          { value: "", label: "All" },
+          { value: "mcq", label: "Multiple Choice" },
+          { value: "single_word", label: "Single Word" },
+          { value: "file_upload", label: "File Upload" },
+          { value: "coding", label: "Coding" }
+        ]}
       />
       <Select
         label="Difficulty"

@@ -43,8 +43,10 @@ class HttpClientService {
       (response) => response,
       async (error) => {
         const originalRequest = error.config;
+        const requestUrl: string = originalRequest?.url || '';
+        const isAuthRoute = /\/auth\/(login|register|refresh-token|logout)\b/.test(requestUrl);
 
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        if (error.response?.status === 401 && !originalRequest._retry && !isAuthRoute) {
           originalRequest._retry = true;
 
           try {

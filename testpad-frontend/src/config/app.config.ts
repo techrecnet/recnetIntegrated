@@ -2,26 +2,23 @@
  * TestPad Specific Configuration
  */
 
-// Flag to detect if we're in development
-const isDevelopment = typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
-
 // Create a minimal appConfig that works during build time
 export const appConfig = {
   name: 'RecNet TestPad',
   version: '1.0.0',
   defaultPageSize: 10,
   
-  // API Configuration - will be set at runtime by Vite
-  apiBaseUrl: 'http://localhost:4000/api/v1',
-  apiUrl: 'http://localhost:4000/api/v1',
-  graphqlUrl: 'http://localhost:4000/graphql',
-  uploadUrl: 'http://localhost:4000/api/upload',
+  // API Configuration (env-driven in production builds)
+  apiBaseUrl: import.meta.env.VITE_API_BASE_URL || 'https://testapi.recnetai.in/api/v1',
+  apiUrl: import.meta.env.VITE_API_BASE_URL || 'https://testapi.recnetai.in/api/v1',
+  graphqlUrl: import.meta.env.VITE_GRAPHQL_URL || 'https://testapi.recnetai.in/graphql',
+  uploadUrl: import.meta.env.VITE_UPLOAD_URL || 'https://testapi.recnetai.in/api/upload',
   
   // LMS Frontend URL
-  lmsUrl: 'http://localhost:5173',
+  lmsUrl: import.meta.env.VITE_LMS_URL || 'https://test.recnetai.in',
   
   // TestPad URL
-  testpadUrl: 'http://localhost:5174',
+  testpadUrl: import.meta.env.VITE_TESTPAD_URL || 'https://test.recnetai.in',
   
   features: {
     enableFullscreen: true,

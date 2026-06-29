@@ -98,6 +98,20 @@ export const typeDefs = `
     explanation: String
   }
 
+  type TestCase {
+    input: String!
+    expectedOutput: String!
+    marks: Int!
+    isHidden: Boolean!
+  }
+
+  input TestCaseInput {
+    input: String!
+    expectedOutput: String!
+    marks: Int!
+    isHidden: Boolean!
+  }
+
   type QuestionStatistics {
     attempts: Int!
     correctAttempts: Int!
@@ -119,6 +133,11 @@ export const typeDefs = `
     course: String
     keywords: [String!]
     imageUrl: String
+    supportedLanguages: [String!]
+    codeTemplates: JSON
+    webCodeTemplate: JSON
+    evaluators: JSON
+    testCases: [TestCase!]
     isPublic: Boolean!
     version: Int!
     statistics: QuestionStatistics
@@ -238,6 +257,24 @@ export const typeDefs = `
   type StudentTestReport {
     testId: ID!
     studentId: ID!
+    totalMarks: Int!
+    scoreObtained: Int!
+    percentage: Float!
+    timeTakenSeconds: Int!
+    correct: Int!
+    wrong: Int!
+    unattempted: Int!
+    sectionPerformance: [SectionPerformance!]!
+    questionStats: [QuestionAttemptStat!]!
+  }
+
+  type StudentAttemptReport {
+    attemptId: ID!
+    testId: ID!
+    studentId: ID!
+    status: AttemptStatus!
+    startedAt: DateTime
+    submittedAt: DateTime
     totalMarks: Int!
     scoreObtained: Int!
     percentage: Float!
@@ -430,6 +467,7 @@ export const typeDefs = `
     batchReport(batchId: ID!): Report
     getTestReport(testId: ID!): TestReportSummary!
     getStudentTestReport(testId: ID!, studentId: ID!): StudentTestReport!
+    getStudentAttemptReports(testId: ID!, studentId: ID!): [StudentAttemptReport!]!
     getStudentDashboard(studentId: ID!): StudentDashboard!
     getTestAttempts(testId: ID!): [TestAttemptSummary!]!
     getAdminDashboard: AdminDashboard!
@@ -499,6 +537,11 @@ export const typeDefs = `
       isPublic: Boolean
       keywords: [String!]
       imageUrl: String
+      supportedLanguages: [String!]
+      codeTemplates: JSON
+      webCodeTemplate: JSON
+      evaluators: JSON
+      testCases: [TestCaseInput!]
     ): Question!
     updateQuestion(
       id: ID!
@@ -514,6 +557,11 @@ export const typeDefs = `
       isPublic: Boolean
       keywords: [String!]
       imageUrl: String
+      supportedLanguages: [String!]
+      codeTemplates: JSON
+      webCodeTemplate: JSON
+      evaluators: JSON
+      testCases: [TestCaseInput!]
     ): Question!
     deleteQuestion(id: ID!): Boolean!
     cloneQuestion(id: ID!): Question!
@@ -554,6 +602,8 @@ export const typeDefs = `
     submitAttempt(id: ID!): Attempt!
     saveAnswer(attemptId: ID!, questionId: ID!, answer: String!): Boolean!
     markForReview(attemptId: ID!, questionId: ID!): Boolean!
+    grantStudentReattempt(testId: ID!, studentId: ID!): Boolean!
+    grantStudentExtraTime(testId: ID!, studentId: ID!, extraMinutes: Int!): Boolean!
   }
 
   # ===================

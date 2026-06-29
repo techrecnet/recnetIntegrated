@@ -1,9 +1,9 @@
 import { Types } from 'mongoose';
-import { Attempt } from '../../db/models/testpad/Attempt';
-import { Batch } from '../../db/models/lms/Batch';
-import { Question } from '../../db/models/testpad/Question';
-import { Test } from '../../db/models/testpad/Test';
-import { User } from '../../db/models/lms/User';
+import { Attempt } from '../../db/models/testpad/Attempt.js';
+import { Batch } from '../../db/models/lms/Batch.js';
+import { Question } from '../../db/models/testpad/Question.js';
+import { Test } from '../../db/models/testpad/Test.js';
+import { User } from '../../db/models/lms/User.js';
 
 export interface SectionPerformance {
   sectionId: string;
@@ -55,6 +55,13 @@ export interface StudentTestReport {
   unattempted: number;
   sectionPerformance: SectionPerformance[];
   questionStats: QuestionAttemptStat[];
+}
+
+export interface StudentAttemptReport extends StudentTestReport {
+  attemptId: string;
+  status: string;
+  startedAt?: Date;
+  submittedAt?: Date;
 }
 
 export interface StudentTestSummary {
@@ -262,6 +269,108 @@ const getAttemptTimeTakenSeconds = (attempt: any) => {
   return Math.floor(diffMs / 1000);
 };
 
+const buildStudentAttemptReport = (
+  test: any,
+  attempt: any,
+  questionMap: Map<string, QuestionMeta>,
+  sectionTotals: Map<string, { title: string; totalMarks: number; totalQuestions: number }>
+): StudentAttemptReport => {
+  const questionStats = new Map<string, QuestionAttemptStat>();
+  questionMap.forEach((meta) => {
+    questionStats.set(meta.id, {
+      questionId: meta.id,
+      title: meta.title,
+      sectionId: meta.sectionId,
+      sectionTitle: meta.sectionTitle,
+      attempts: 0,
+      correct: 0,
+      wrong: 0,
+      unattempted: 0
+    });
+  });
+
+  const sectionPerformance = new Map<string, SectionPerformance>();
+  sectionTotals.forEach((value, sectionId) => {
+    sectionPerformance.set(sectionId, {
+      sectionId,
+      sectionTitle: value.title,
+      totalQuestions: value.totalQuestions,
+      attempted: 0,
+      correct: 0,
+      wrong: 0,
+      unattempted: 0,
+      scoreObtained: 0,
+      totalMarks: value.totalMarks,
+      percentage: 0,
+      timeTakenSeconds: 0
+    });
+  });
+
+  let scoreObtained = 0;
+  let correct = 0;
+  let wrong = 0;
+  let attempted = 0;
+
+  questionMap.forEach((meta) => {
+    const answer = (attempt.answers || []).find((item: any) => item.questionId?.toString() === meta.id);
+    const stat = questionStats.get(meta.id);
+    if (!stat) return;
+    if (!answer || !answer.selectedAnswer) return;
+    stat.attempts = 1;
+    attempted += 1;
+    const isCorrect = meta.correctAnswers.includes(answer.selectedAnswer);
+    if (isCorrect) {
+      stat.correct = 1;
+      correct += 1;
+      scoreObtained += meta.marks;
+    } else {
+      stat.wrong = 1;
+      wrong += 1;
+    }
+
+    const sectionStat = sectionPerformance.get(meta.sectionId);
+    if (!sectionStat) return;
+    sectionStat.attempted += 1;
+    if (isCorrect) {
+      sectionStat.correct += 1;
+      sectionStat.scoreObtained += meta.marks;
+    } else {
+      sectionStat.wrong += 1;
+    }
+  });
+
+  questionStats.forEach((stat) => {
+    stat.unattempted = stat.attempts ? 0 : 1;
+  });
+
+  sectionPerformance.forEach((stat) => {
+    stat.unattempted = Math.max(0, stat.totalQuestions - stat.attempted);
+    stat.percentage = stat.totalMarks > 0 ? Number(((stat.scoreObtained / stat.totalMarks) * 100).toFixed(2)) : 0;
+  });
+
+  const totalQuestions = questionMap.size;
+  const unattempted = Math.max(0, totalQuestions - attempted);
+  const percentage = test.totalMarks ? Number(((scoreObtained / test.totalMarks) * 100).toFixed(2)) : 0;
+
+  return {
+    attemptId: attempt._id?.toString() ?? '',
+    testId: test._id?.toString() ?? '',
+    studentId: attempt.studentId?.toString() ?? '',
+    status: toAttemptStatusEnum(attempt.status),
+    startedAt: attempt.startedAt || undefined,
+    submittedAt: attempt.submittedAt || undefined,
+    totalMarks: Number(test.totalMarks || 0),
+    scoreObtained,
+    percentage,
+    timeTakenSeconds: getAttemptTimeTakenSeconds(attempt),
+    correct,
+    wrong,
+    unattempted,
+    sectionPerformance: Array.from(sectionPerformance.values()),
+    questionStats: Array.from(questionStats.values())
+  };
+};
+
 const toAttemptStatusEnum = (status: unknown): string => {
   if (typeof status !== 'string') return 'IN_PROGRESS';
   return status.toUpperCase().replace('-', '_');
@@ -418,116 +527,46 @@ export const reportService = {
   },
 
   async getStudentTestReport(testId: string, studentId: string): Promise<StudentTestReport> {
+    const reports = await this.getStudentAttemptReports(testId, studentId);
+    if (reports.length === 0) {
+      throw new Error('No submitted attempt found for this student');
+    }
+
+    const [latest] = reports;
+    return {
+      testId: latest.testId,
+      studentId: latest.studentId,
+      totalMarks: latest.totalMarks,
+      scoreObtained: latest.scoreObtained,
+      percentage: latest.percentage,
+      timeTakenSeconds: latest.timeTakenSeconds,
+      correct: latest.correct,
+      wrong: latest.wrong,
+      unattempted: latest.unattempted,
+      sectionPerformance: latest.sectionPerformance,
+      questionStats: latest.questionStats
+    };
+  },
+
+  async getStudentAttemptReports(testId: string, studentId: string): Promise<StudentAttemptReport[]> {
     const test = await Test.findById(testId).populate('sections.questions').lean();
     if (!test) throw new Error('Test not found');
 
-    const attempt = await Attempt.findOne({
+    const attempts = await Attempt.find({
       testId: new Types.ObjectId(testId),
       studentId: new Types.ObjectId(studentId),
       status: 'submitted',
       isDeleted: false
-    }).sort({ submittedAt: -1 }).lean();
+    }).sort({ submittedAt: -1, startedAt: -1 }).lean();
 
-    if (!attempt) {
-      throw new Error('No submitted attempt found for this student');
+    if (!attempts.length) {
+      return [];
     }
 
     const { questionMap } = buildQuestionMeta(test);
     const sectionTotals = buildSectionTotals(test);
 
-    const questionStats = new Map<string, QuestionAttemptStat>();
-    questionMap.forEach((meta) => {
-      questionStats.set(meta.id, {
-        questionId: meta.id,
-        title: meta.title,
-        sectionId: meta.sectionId,
-        sectionTitle: meta.sectionTitle,
-        attempts: 0,
-        correct: 0,
-        wrong: 0,
-        unattempted: 0
-      });
-    });
-
-    const sectionPerformance = new Map<string, SectionPerformance>();
-    sectionTotals.forEach((value, sectionId) => {
-      sectionPerformance.set(sectionId, {
-        sectionId,
-        sectionTitle: value.title,
-        totalQuestions: value.totalQuestions,
-        attempted: 0,
-        correct: 0,
-        wrong: 0,
-        unattempted: 0,
-        scoreObtained: 0,
-        totalMarks: value.totalMarks,
-        percentage: 0,
-        timeTakenSeconds: 0
-      });
-    });
-
-    let scoreObtained = 0;
-    let correct = 0;
-    let wrong = 0;
-    let attempted = 0;
-
-    questionMap.forEach((meta) => {
-      const answer = (attempt.answers || []).find((item: any) => item.questionId?.toString() === meta.id);
-      const stat = questionStats.get(meta.id);
-      if (!stat) return;
-      if (!answer || !answer.selectedAnswer) return;
-      stat.attempts = 1;
-      attempted += 1;
-      const isCorrect = meta.correctAnswers.includes(answer.selectedAnswer);
-      if (isCorrect) {
-        stat.correct = 1;
-        correct += 1;
-        scoreObtained += meta.marks;
-      } else {
-        stat.wrong = 1;
-        wrong += 1;
-      }
-
-      const sectionStat = sectionPerformance.get(meta.sectionId);
-      if (!sectionStat) return;
-      sectionStat.attempted += 1;
-      if (isCorrect) {
-        sectionStat.correct += 1;
-        sectionStat.scoreObtained += meta.marks;
-      } else {
-        sectionStat.wrong += 1;
-      }
-    });
-
-    questionStats.forEach((stat) => {
-      stat.unattempted = stat.attempts ? 0 : 1;
-    });
-
-    sectionPerformance.forEach((stat) => {
-      stat.unattempted = Math.max(0, stat.totalQuestions - stat.attempted);
-      stat.percentage = stat.totalMarks > 0 ? Number(((stat.scoreObtained / stat.totalMarks) * 100).toFixed(2)) : 0;
-    });
-
-    const totalQuestions = questionMap.size;
-    const unattempted = Math.max(0, totalQuestions - attempted);
-    const percentage = test.totalMarks ? Number(((scoreObtained / test.totalMarks) * 100).toFixed(2)) : 0;
-    const timeTakenSeconds = attempt.startedAt && attempt.submittedAt
-      ? Math.max(0, Math.floor((new Date(attempt.submittedAt).getTime() - new Date(attempt.startedAt).getTime()) / 1000))
-      : 0;
-
-    return {
-      testId,
-      studentId,
-      totalMarks: Number(test.totalMarks || 0),
-      scoreObtained,
-      percentage,
-      timeTakenSeconds,
-      correct,
-      wrong,
-      unattempted,
-      sectionPerformance: Array.from(sectionPerformance.values()),
-      questionStats: Array.from(questionStats.values())
-    };
+    return attempts.map((attempt) => buildStudentAttemptReport(test, attempt, questionMap, sectionTotals));
   },
 
   async getStudentDashboard(studentId: string): Promise<StudentDashboard> {

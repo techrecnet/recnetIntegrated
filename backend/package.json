@@ -7,12 +7,13 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node --experimental-specifier-resolution=node dist/index.js",
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write src/**/*.ts",
     "seed": "tsx src/db/seed.ts",
     "create-admin": "tsx src/scripts/create-admin.ts",
-    "create-admin:simple": "tsx src/scripts/create-admin-simple.ts"
+    "create-admin:simple": "tsx src/scripts/create-admin-simple.ts",
+    "reset-user-password": "tsx src/scripts/reset-user-password.ts"
   },
   "keywords": [
     "exam",
